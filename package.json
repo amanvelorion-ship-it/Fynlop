@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint"
   },
@@ -15,10 +15,11 @@
     "@aws-sdk/client-ses": "^3.1170.0",
     "@aws-sdk/lib-dynamodb": "^3.1170.0",
     "@aws-sdk/s3-request-presigner": "^3.1170.0",
+    "dodopayments": "^2.63.1",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.74.0",
     "next": "16.4.6",
-    "razorpay": "^2.9.8",
+    "pdfjs-dist": "^6.5.438",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.10.1"

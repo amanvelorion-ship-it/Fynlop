@@ -1,28 +1,33 @@
 # FYNLOP — Stories Beyond Reality
 
-A digital comics and books storefront built with Next.js, TypeScript, AWS, Razorpay, Framer Motion, and Lucide.
+A digital comics and books storefront built with Next.js 16, TypeScript, AWS DynamoDB, Cognito and private S3 storage. Hosted checkout and verified payment events use Dodo Payments.
 
 ## AWS setup
 
-1. Install the project dependencies with `npm install`.
-2. Keep the AWS and Razorpay credentials in the ignored `.env.local` file. The app uses `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_COGNITO_USER_POOL_ID`, `AWS_COGNITO_CLIENT_ID`, `AWS_S3_BUCKET`, `AWS_SES_FROM_EMAIL`, `ADMIN_EMAIL`, and the four `DYNAMODB_*_TABLE` values.
-3. Run `node scripts/setup-aws.js`. The script loads `.env.local`, creates or reuses the four DynamoDB tables, the S3 bucket, the Cognito pool/client, configures S3 CORS for signed product uploads, requests SES sender verification, and prints the AWS values for `.env.local`. It is safe to rerun; rerun it to apply the CORS change to an existing bucket.
-4. Follow the SES verification email before sending store mail.
-5. Start the app with `npm run dev`. Register the `ADMIN_EMAIL` address at `/my-library`, verify it using the emailed code, then sign in to `/admin`.
+1. Install dependencies with `npm install`.
+2. Configure `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_COGNITO_USER_POOL_ID`, `AWS_COGNITO_CLIENT_ID`, `AWS_S3_BUCKET`, `AWS_SES_FROM_EMAIL`, `ADMIN_EMAIL`, and the four `DYNAMODB_*_TABLE` values in `.env.local`.
+3. Run `node scripts/setup-aws.js` to create or reuse the DynamoDB tables, S3 bucket and Cognito resources. Verify the SES sender before sending customer email.
+4. Start with `npm run dev`. Register the `ADMIN_EMAIL` address at `/my-library`, verify the emailed code, then sign in at `/admin`.
 
-The setup script grants public object reads only for `covers/`, `previews/`, and `logos/`; uploaded PDFs remain private and are served through short-lived signed URLs after purchase verification. Admin product files upload directly from the browser to S3 using short-lived, authenticated presigned URLs, so large PDFs do not pass through the app server. Products are stored in the products table, and purchase records are stored in the orders table.
+PDFs stay in private S3 storage. Downloads use short lived signed URLs only after account purchase verification. The in-app reader uses a separate short lived inline URL and stores reading progress in the existing DynamoDB users table.
 
-## Payments
+## Dodo Payments setup
 
-The store supports one-time standalone book purchases. Checkout creates Razorpay Orders and only grants permanent library access after the server verifies the captured payment. Keep `NEXT_PUBLIC_RAZORPAY_MODE=test` until you are ready for live transactions. Test mode uses `NEXT_PUBLIC_RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (or the optional `RAZORPAY_TEST_KEY_ID` / `RAZORPAY_TEST_KEY_SECRET` pair); live mode uses `RAZORPAY_LIVE_KEY_ID` and `RAZORPAY_LIVE_KEY_SECRET`. Secret keys are server-only and are never saved in DynamoDB.
+Create one reusable USD Dodo digital product in each Dodo environment and enable its **pay what you want** setting. Dodo only honors the checkout line item `amount` override for products with that setting enabled. The app supplies the selected catalog amount in cents. Checkout sessions are created server side; purchases are only granted when the raw webhook passes Dodo SDK signature verification.
 
-## Included flows
+Configure these server-only variables:
 
-- Browse and search standalone books.
-- Create standalone books with one-time prices, cover art, previews, and a private PDF edition from `/admin/products`.
-- Buy standalone books once; verified purchases remain in the customer's library permanently.
-- Verify checkout signatures on the server and issue expiring S3 download links only to customers who own the book.
-- Manage customers, historical orders, analytics, and store settings from the admin panel.
+- Test: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PRODUCT_ID`
+- Live: `DODO_LIVE_API_KEY`, `DODO_LIVE_WEBHOOK_KEY`, `DODO_LIVE_PRODUCT_ID`
+- Optional: `NEXT_PUBLIC_APP_URL`, `DODO_PAYMENTS_RETURN_URL`
+
+Choose test or live mode in Admin → Settings. Add `POST https://<your-domain>/api/payments/webhook` to both Dodo webhook configurations and subscribe to `payment.succeeded`, `payment.failed`, and `refund.succeeded`. The webhook endpoint verifies both configured signing secrets and stores each processed event idempotently.
+
+Dodo account approval, test/live API keys, product IDs and webhook endpoint configuration must be completed in the Dodo dashboard. Dodo checkout may show a customer’s local payment currency depending on account-level provider settings; the FYNLOP catalog remains USD and the checkout is requested as USD with currency selection disabled.
+
+## USD catalog
+
+Catalog prices use integer USD cents. Existing products with legacy INR prices are preserved, but are intentionally unavailable for checkout until an administrator reviews and sets a USD price. Historical INR order records are retained and marked as legacy by the absence of a `currency` field.
 
 ## Checks
 

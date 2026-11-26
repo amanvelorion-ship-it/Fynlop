@@ -1,0 +1,57 @@
+import DodoPayments from "dodopayments";
+import { getOrders } from "../../../../lib/dynamodb";
+import { dodoWebhookKey } from "../../../../lib/payments";
+import { settleDodoEvent } from "../../../../lib/dynamodb";
+
+type DodoEvent = { type?: string; data?: Record<string, unknown> };
+
+export async function POST(request: Request) {
+  const eventId = request.headers.get("webhook-id");
+  const signature = request.headers.get("webhook-signature");
+  const timestamp = request.headers.get("webhook-timestamp");
+  if (!eventId || !signature || !timestamp) return Response.json({ error: "Missing webhook signature headers." }, { status: 400 });
+  const rawBody = await request.text();
+  try {
+    const headers = { "webhook-id": eventId, "webhook-signature": signature, "webhook-timestamp": timestamp };
+    let event: DodoEvent | undefined;
+    for (const mode of ["test", "live"] as const) {
+      try {
+        const client = new DodoPayments({ webhookKey: dodoWebhookKey(mode), environment: mode === "live" ? "live_mode" : "test_mode" });
+        event = client.webhooks.unwrap(rawBody, { headers }) as unknown as DodoEvent;
+        break;
+      } catch { /* Try the other configured mode's signing secret. */ }
+    }
+    if (!event) return Response.json({ error: "Invalid webhook signature." }, { status: 401 });
+    const data = event.data ?? {};
+    const paymentId = typeof data.payment_id === "string" ? data.payment_id : "";
+    if (!paymentId) return Response.json({ received: true, ignored: true });
+
+    if (event.type === "payment.succeeded" || event.type === "payment.failed") {
+      const metadata = data.metadata as Record<string, unknown> | undefined;
+      const userId = typeof metadata?.user_id === "string" ? metadata.user_id : "";
+      let orderIds: string[] = [];
+      let productIds: string[] = [];
+      try { orderIds = JSON.parse(String(metadata?.order_ids ?? "[]")) as string[]; } catch { /* rejected below */ }
+      try { productIds = JSON.parse(String(metadata?.product_ids ?? "[]")) as string[]; } catch { /* rejected below */ }
+      if (!userId || !orderIds.length || orderIds.length !== productIds.length || !orderIds.every((id) => typeof id === "string") || !productIds.every((id) => typeof id === "string")) {
+        return Response.json({ error: "Payment metadata is incomplete." }, { status: 400 });
+      }
+      if (event.type === "payment.succeeded") {
+        if (data.currency !== "USD" || !Number.isSafeInteger(data.total_amount)) return Response.json({ error: "Payment amount or currency is invalid." }, { status: 400 });
+        const orders = await getOrders();
+        const expected = orderIds.map((id, index) => orders.find((order) => order.id === id && order.user_id === userId && order.product_id === productIds[index] && order.status === "created" && order.payment_provider === "dodo"));
+        const subtotal = expected.reduce((sum, order) => sum + (order?.amount ?? 0), 0);
+        if (expected.some((order) => !order) || (data.total_amount as number) < subtotal) return Response.json({ error: "Payment does not match the pending order." }, { status: 400 });
+      }
+      await settleDodoEvent({ eventId, eventType: event.type, userId, orderIds, productIds, paymentId, status: event.type === "payment.succeeded" ? "paid" : "failed" });
+    } else if (event.type === "refund.succeeded") {
+      const orders = await getOrders();
+      const affected = orders.filter((order) => order.payment_id === paymentId && order.payment_provider === "dodo" && order.status === "paid");
+      if (affected.length) await settleDodoEvent({ eventId, eventType: event.type, userId: affected[0].user_id, orderIds: affected.map((order) => order.id), paymentId, status: "refunded" });
+    }
+    return Response.json({ received: true });
+  } catch (error) {
+    console.error("Dodo webhook verification or processing failed:", error);
+    return Response.json({ error: "Webhook signature or event processing failed." }, { status: 401 });
+  }
+}

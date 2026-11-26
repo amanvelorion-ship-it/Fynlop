@@ -6,6 +6,7 @@ import {
   deleteProduct,
   setProductFeatured,
   setProductArchived,
+  setProductPublished,
   updateProduct,
 } from "../../app/admin/actions";
 import type { Product, ProductCategory } from "../../types";
@@ -76,7 +77,7 @@ export default function ProductsTable({ products }: { products: Product[] }) {
         <table className="admin-table">
           <thead>
             <tr>
-              <th>COVER</th><th>TITLE</th><th>CATEGORY</th><th>PRICE (INR)</th><th>SALE STATUS</th><th>FEATURED</th><th>ACTIONS</th>
+              <th>COVER</th><th>TITLE</th><th>CATEGORY</th><th>PRICE (USD)</th><th>SALE STATUS</th><th>FEATURED</th><th>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
@@ -85,8 +86,8 @@ export default function ProductsTable({ products }: { products: Product[] }) {
                 <td><span className="admin-cover-thumb" style={{ backgroundImage: `url("${product.cover_image_url}")` }} /></td>
                 <td><strong>{product.title}</strong><br /><span className="admin-muted">{product.id}</span></td>
                 <td>{product.category}</td>
-                <td>₹{product.price_inr.toLocaleString("en-IN")}</td>
-                <td>{product.archived ? "Archived" : "For sale"}</td>
+                <td>{product.price_usd_cents == null ? "Needs USD price" : `$${(product.price_usd_cents / 100).toFixed(2)}`}</td>
+                <td>{product.archived ? "Archived" : product.published === false ? "Unpublished" : "For sale"}</td>
                 <td>
                   <button
                     className="admin-toggle"
@@ -100,6 +101,7 @@ export default function ProductsTable({ products }: { products: Product[] }) {
                 <td>
                   <div className="admin-table-actions">
                     <button className="admin-button" onClick={() => setEditing(product)}><Pencil size={13} /> Edit</button>
+                    <button className="admin-button" disabled={pending || product.archived} onClick={() => runAction(() => setProductPublished(product.id, product.published === false))}>{product.published === false ? "Publish" : "Unpublish"}</button>
                     <button
                       className="admin-button"
                       disabled={pending}
@@ -112,7 +114,7 @@ export default function ProductsTable({ products }: { products: Product[] }) {
                       className="admin-button admin-button-danger"
                       disabled={pending}
                       onClick={() => {
-                        if (window.confirm(`Permanently delete “${product.title}”? This is only allowed when there is no order history. Archive it instead to preserve customer library access.`)) {
+                        if (window.confirm(`Permanently delete “${product.title}” and its stored files? Customer order history will remain, but existing purchasers will lose online reader and download access. Continue?`)) {
                           runAction(() => deleteProduct(product.id));
                         }
                       }}
@@ -145,7 +147,8 @@ export default function ProductsTable({ products }: { products: Product[] }) {
                 <label className="wide">Description<textarea className="admin-textarea" name="description" defaultValue={editing.description} required maxLength={5000} /></label>
                 <label>Category<select className="admin-select" name="category" defaultValue={editing.category}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
                 <label>Author<input className="admin-input" name="author" defaultValue={editing.author} /></label>
-                <label>Price (INR)<input className="admin-input" name="price_inr" type="number" min="1" step="1" defaultValue={editing.price_inr} required /></label>
+                <label>Price (USD)<input className="admin-input" name="price_usd" type="number" min="0.01" step="0.01" defaultValue={editing.price_usd_cents == null ? "" : (editing.price_usd_cents / 100).toFixed(2)} required /></label>
+                <label>Discounted price<input className="admin-input" name="discount_price_usd" type="number" min="0.01" step="0.01" defaultValue={editing.discount_price_usd_cents == null ? "" : (editing.discount_price_usd_cents / 100).toFixed(2)} /></label>
                 <label>Pages<input className="admin-input" name="pages" type="number" min="0" step="1" defaultValue={editing.pages} required /></label>
               </div>
               <div className="admin-modal-footer">

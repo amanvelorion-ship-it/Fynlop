@@ -37,7 +37,9 @@ function withoutProductKeys(item: Record<string, unknown>): Product {
   const value = { ...item };
   delete value.PK;
   delete value.SK;
-  delete value.price_usd;
+  if (!Number.isSafeInteger(value.price_usd_cents) && typeof value.price_usd === "number" && Number.isFinite(value.price_usd)) {
+    value.price_usd_cents = Math.round(value.price_usd * 100);
+  }
   return value as Product;
 }
 
@@ -198,6 +200,53 @@ export async function saveOrder(order: Order): Promise<boolean> {
   }
 }
 
+export async function reserveDodoCheckout(orders: Order[]): Promise<void> {
+  const now = Math.floor(Date.now() / 1000);
+  await dynamo.send(new TransactWriteCommand({ TransactItems: orders.flatMap((order) => [
+    { Put: { TableName: tableNames.orders, Item: { PK: `USER#${order.user_id}`, SK: `PENDING#${order.product_id}`, order_id: order.id, created_at: order.created_at, expires_at: now + 86400 }, ConditionExpression: "attribute_not_exists(PK) OR expires_at < :now", ExpressionAttributeValues: { ":now": now } } },
+    { Put: { TableName: tableNames.orders, Item: { ...order, ...orderKey(order.user_id, order.id) }, ConditionExpression: "attribute_not_exists(PK)" } },
+  ]) }));
+}
+
+export async function settleDodoEvent(input: {
+  eventId: string;
+  eventType: string;
+  userId: string;
+  orderIds: string[];
+  productIds?: string[];
+  paymentId: string;
+  status: "paid" | "failed" | "refunded";
+}): Promise<boolean> {
+  const eventKey = { PK: `DODO_EVENT#${input.eventId}`, SK: "EVENT" };
+  try {
+    await dynamo.send(new TransactWriteCommand({
+      TransactItems: [
+        { Put: { TableName: tableNames.settings, Item: { ...eventKey, event_type: input.eventType, created_at: new Date().toISOString() }, ConditionExpression: "attribute_not_exists(PK)" } },
+        ...input.orderIds.flatMap((id, index) => {
+          const writes: NonNullable<TransactWriteCommandInput["TransactItems"]> = [{ Update: {
+            TableName: tableNames.orders,
+            Key: orderKey(input.userId, id),
+            UpdateExpression: "SET #status = :next, payment_id = :paymentId",
+            ConditionExpression: "#status = :expected AND payment_provider = :provider",
+            ExpressionAttributeNames: { "#status": "status" },
+            ExpressionAttributeValues: { ":next": input.status, ":expected": input.status === "refunded" ? "paid" : "created", ":paymentId": input.paymentId, ":provider": "dodo" },
+          } }];
+          const productId = input.productIds?.[index];
+          if (productId && input.status !== "refunded") writes.push({ Delete: { TableName: tableNames.orders, Key: { PK: `USER#${input.userId}`, SK: `PENDING#${productId}` } } });
+          return writes;
+        }),
+      ],
+    }));
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.name === "TransactionCanceledException") {
+      const result = await dynamo.send(new GetCommand({ TableName: tableNames.settings, Key: eventKey, ConsistentRead: true }));
+      if (result.Item) return false;
+    }
+    throw error;
+  }
+}
+
 export async function updateOrderStatus(
   order: Order,
   nextStatus: Order["status"],
@@ -224,18 +273,21 @@ export async function getStoreSettings(): Promise<AdminSettings> {
   const result = await dynamo.send(
     new GetCommand({ TableName: tableNames.settings, Key: settingsKey }),
   );
-  return (
-    (result.Item ? withoutKeys<AdminSettings>(result.Item) : null) ?? {
+  if (result.Item) {
+    const stored = withoutKeys<AdminSettings & { razorpay_mode?: "test" | "live" }>(result.Item);
+    const { razorpay_mode, ...currentSettings } = stored;
+    return { ...currentSettings, payment_mode: stored.payment_mode ?? razorpay_mode ?? "test" };
+  }
+  return {
       ...settingsKey,
       site_name: "FYNLOP",
       tagline: "Stories Beyond Reality",
       logo_url: null,
       support_email: process.env.AWS_SES_FROM_EMAIL || "",
-      razorpay_mode: process.env.NEXT_PUBLIC_RAZORPAY_MODE === "live" ? "live" : "test",
+      payment_mode: "test",
       maintenance_mode: false,
       updated_at: new Date(0).toISOString(),
-    }
-  );
+    };
 }
 
 export async function saveStoreSettings(
@@ -264,5 +316,14 @@ export async function saveUser(user: User, createOnly = false): Promise<void> {
       ...(createOnly ? { ConditionExpression: "attribute_not_exists(PK)" } : {}),
     }),
   );
+}
+
+export async function getReadingProgress(userId: string, productId: string): Promise<number> {
+  const result = await dynamo.send(new GetCommand({ TableName: tableNames.users, Key: { PK: `USER#${userId}`, SK: `READING#${productId}` } }));
+  return Number.isSafeInteger(result.Item?.page) && Number(result.Item?.page) > 0 ? Number(result.Item?.page) : 1;
+}
+
+export async function saveReadingProgress(userId: string, productId: string, page: number): Promise<void> {
+  await dynamo.send(new PutCommand({ TableName: tableNames.users, Item: { PK: `USER#${userId}`, SK: `READING#${productId}`, user_id: userId, product_id: productId, page, updated_at: new Date().toISOString() } }));
 }
 

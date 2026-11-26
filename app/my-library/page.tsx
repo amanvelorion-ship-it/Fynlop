@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowRight, LoaderCircle, LogOut } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, BookOpen, LoaderCircle, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Product } from "../../types";
 
@@ -217,14 +217,16 @@ export default function MyLibraryPage() {
                     <div>
                       <h2>{product.title}</h2>
                       <p>{product.category} · by {product.author}</p>
-                      <button
+                      {product.deleted_content ? <p className="library-availability">This title and its stored file were removed by the store administrator. Your purchase history remains available, but online reading and downloads are no longer available.</p> : (product.archived || product.published === false) && <p className="library-availability">This title is no longer listed in the storefront. Download and save your own copy after purchase.</p>}
+                      {!product.deleted_content && <a className="button button-secondary" href={`/reader/${encodeURIComponent(product.id)}`}><BookOpen size={16} /> Read online</a>}
+                      {product.has_pdf !== false && !product.deleted_content && <button
                         className="button button-gold"
                         onClick={() => void downloadProduct(product.id)}
-                        disabled={downloading === product.id}
+                        disabled={downloading === product.id || product.deleted_content}
                       >
-                        {downloading === product.id ? "Preparing download…" : "Download edition"}
+                        {downloading === product.id ? "Preparing download…" : "Download PDF"}
                         {downloading === product.id ? <LoaderCircle className="spin" size={16} /> : <ArrowDownToLine size={16} />}
-                      </button>
+                      </button>}
                     </div>
                   </article>
                 ))}

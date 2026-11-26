@@ -6,8 +6,10 @@ import { addToCart } from "../lib/cart";
 
 export default function AddToCartButton({
   productId,
+  disabled = false,
 }: {
   productId: string;
+  disabled?: boolean;
 }) {
   const [added, setAdded] = useState(false);
 
@@ -19,7 +21,7 @@ export default function AddToCartButton({
   }
 
   return (
-    <button className="button button-gold add-button" onClick={handleClick}>
+    <button className="button button-gold add-button" onClick={handleClick} disabled={disabled}>
       {added ? "Added to cart" : "Add to cart"}
       {added ? <Check aria-hidden="true" size={16} /> : <ShoppingBag aria-hidden="true" size={16} />}
     </button>

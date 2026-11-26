@@ -21,6 +21,7 @@ export default async function AdminUsersPage() {
       history: purchases.map((order) => ({
         product: order.product_title,
         amount: order.amount,
+        currency: order.currency,
         status: order.status,
         date: order.created_at,
       })),

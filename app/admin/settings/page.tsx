@@ -8,22 +8,14 @@ export default async function AdminSettingsPage() {
   await requireAdmin();
   const settings = await getStoreSettings();
 
-  const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ?? null;
-  const secretConfigured = Boolean(process.env.RAZORPAY_KEY_SECRET);
-  const testKeyId = process.env.RAZORPAY_TEST_KEY_ID ?? null;
-  const testSecretConfigured = Boolean(process.env.RAZORPAY_TEST_KEY_SECRET);
-  const liveKeyId = process.env.RAZORPAY_LIVE_KEY_ID ?? null;
-  const liveSecretConfigured = Boolean(process.env.RAZORPAY_LIVE_KEY_SECRET);
+  const testSecretConfigured = Boolean(process.env.DODO_PAYMENTS_API_KEY && process.env.DODO_PAYMENTS_WEBHOOK_KEY && process.env.DODO_PRODUCT_ID);
+  const liveSecretConfigured = Boolean(process.env.DODO_LIVE_API_KEY && process.env.DODO_LIVE_WEBHOOK_KEY && process.env.DODO_LIVE_PRODUCT_ID);
   return (
     <AdminShell>
       <AdminPageHeader eyebrow="CONFIGURATION" title="Settings" description="Manage your storefront identity and payment behavior." />
       <SettingsForm
         settings={settings}
-        keyId={keyId}
-        secretConfigured={secretConfigured}
-        testKeyId={testKeyId}
         testSecretConfigured={testSecretConfigured}
-        liveKeyId={liveKeyId}
         liveSecretConfigured={liveSecretConfigured}
       />
     </AdminShell>

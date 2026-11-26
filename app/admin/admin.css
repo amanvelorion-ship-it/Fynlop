@@ -1003,3 +1003,22 @@ body:has(.admin-login-page) .site-footer {
     grid-template-columns: 1fr 1fr;
   }
 }
+.admin-app { background: #08070d; color: #f5f5f7; }
+.admin-sidebar { border-right-color: rgba(168,85,247,.19); background: linear-gradient(180deg,#100d18,#0b0911); }
+.admin-main { background: radial-gradient(ellipse at 85% 0,rgba(109,0,255,.08),transparent 36%); }
+.admin-panel, .admin-setting-panel, .admin-stat-card, .admin-modal { border-color: rgba(168,85,247,.2); background: rgba(23,19,33,.84); box-shadow: 0 14px 40px rgba(0,0,0,.17); }
+.admin-button-primary { border-color: #ffd21a; background: #ffd21a; color: #171321; }
+.admin-button-primary:hover:not(:disabled) { border-color: #ffe46a; background: #ffe46a; }
+.admin-button, .admin-input, .admin-select, .admin-textarea { border-color: rgba(168,85,247,.23); }
+.admin-input:focus, .admin-select:focus, .admin-textarea:focus { border-color: #a855f7; box-shadow: 0 0 0 3px rgba(109,0,255,.11); }
+.admin-table th { color: #b7a9cf; }
+.admin-table tbody tr:hover { background: rgba(109,0,255,.06); }
+.admin-badge-paid { color: #d5b8ff; background: rgba(109,0,255,.12); }
+.admin-sidebar-link.active { border-color: rgba(168,85,247,.22); background: rgba(109,0,255,.15); color: #f5f5f7; }
+.book-page-sorter { display: grid; grid-template-columns: repeat(auto-fill,minmax(115px,1fr)); gap: 10px; }
+.book-page-sorter > div { min-width: 0; padding: 8px; display: grid; grid-template-columns: auto 1fr; gap: 6px; align-items: center; border: 1px solid rgba(168,85,247,.22); background: rgba(8,7,13,.55); cursor: grab; }
+.book-page-sorter img { width: 54px; height: 72px; grid-row: span 3; object-fit: cover; background: #fff; }
+.book-page-sorter strong { color: #ffd21a; font-size: 9px; }
+.book-page-sorter span { overflow: hidden; color: #a9a5b5; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.book-page-sorter button { padding: 5px 7px; border: 1px solid rgba(168,85,247,.22); background: transparent; color: #e7d9ff; cursor: pointer; font-size: 8px; }
+.book-page-sorter button:hover { border-color: #a855f7; }

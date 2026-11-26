@@ -48,6 +48,16 @@ export default function Home() {
         </Suspense>
       </section>
 
+      <section className="page-width section home-shelf" aria-labelledby="new-title">
+        <div className="section-heading"><div><p className="eyebrow"><span className="eyebrow-mark" /> JUST ARRIVED</p><h2 id="new-title">New <em>worlds.</em></h2></div><Link className="text-link" href="/shop">See every story <ArrowUpRight size={16} /></Link></div>
+        <Suspense fallback={<p className="checkout-help">Opening recent releases…</p>}><FeaturedProducts mode="new" /></Suspense>
+      </section>
+
+      <section className="page-width genre-band" aria-labelledby="genre-title">
+        <div><p className="eyebrow"><span className="eyebrow-mark" /> PICK YOUR PORTAL</p><h2 id="genre-title">Find your <em>universe.</em></h2></div>
+        <div className="genre-links"><Link href="/shop"><span>01</span> Comics <ArrowUpRight size={16} /></Link><Link href="/shop"><span>02</span> Books <ArrowUpRight size={16} /></Link><Link href="/shop"><span>03</span> Manga <ArrowUpRight size={16} /></Link></div>
+      </section>
+
       <section className="page-width about-band" id="about">
         <div>
           <p className="eyebrow"><span className="eyebrow-mark" /> THE STORY BEHIND THE STORIES</p>

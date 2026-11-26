@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Script from "next/script";
 import {
   ArrowRight,
   LoaderCircle,
@@ -15,11 +14,7 @@ import type { Product } from "../types";
 
 type AuthResponse = { user?: { email: string } | null; error?: string };
 type CheckoutOrderResponse = {
-  orderId?: string;
-  keyId?: string;
-  amount?: number;
-  currency?: string;
-  email?: string;
+  checkoutUrl?: string;
   error?: string;
 };
 
@@ -43,7 +38,6 @@ export default function CheckoutModal({
   const [cartIds, setCartIds] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
-  const [razorpayReady, setRazorpayReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -135,7 +129,7 @@ export default function CheckoutModal({
     [cartIds, products]
   );
   const total = selectedProducts.reduce(
-    (sum, product) => sum + product.price_inr,
+    (sum, product) => sum + (product.discount_price_usd_cents ?? product.price_usd_cents ?? 0),
     0
   );
 
@@ -156,17 +150,11 @@ export default function CheckoutModal({
       setError("Your cart has no available books.");
       return;
     }
-    if (!razorpayReady || !window.Razorpay) {
-      setError(
-        "Secure checkout is still loading. Please try again in a moment."
-      );
-      return;
-    }
     setBusy(true);
     setError("");
 
     try {
-      const orderResponse = await fetch("/api/razorpay/order", {
+      const orderResponse = await fetch("/api/payments/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -174,76 +162,10 @@ export default function CheckoutModal({
         }),
       });
       const order = (await orderResponse.json()) as CheckoutOrderResponse;
-      if (!orderResponse.ok || !order.orderId || !order.keyId) {
+      if (!orderResponse.ok || !order.checkoutUrl) {
         throw new Error(order.error ?? "Could not start your payment.");
       }
-
-      const checkout = new window.Razorpay({
-        key: order.keyId,
-        order_id: order.orderId,
-        name: "FYNLOP",
-        description: `${selectedProducts.length} standalone book${selectedProducts.length === 1 ? "" : "s"}`,
-        prefill: { email: order.email ?? email },
-        image: `${window.location.origin}/fynlop-icon.png`,
-        theme: { color: "#FFB800" },
-        modal: {
-          confirm_close: true,
-          backdropclose: false,
-          handleback: false,
-          ondismiss: () => setBusy(false),
-        },
-        handler: async (payment) => {
-          try {
-            if (
-              !payment.razorpay_order_id ||
-              !payment.razorpay_payment_id ||
-              !payment.razorpay_signature
-            ) {
-              throw new Error(
-                "Razorpay returned incomplete payment verification details."
-              );
-            }
-            const verifyResponse = await fetch("/api/razorpay/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                razorpay_order_id: payment.razorpay_order_id,
-                razorpay_payment_id: payment.razorpay_payment_id,
-                razorpay_signature: payment.razorpay_signature,
-                productIds: selectedProducts.map((product) => product.id),
-              }),
-            });
-            const verifyPayload: unknown = await verifyResponse.json();
-            if (!verifyResponse.ok) {
-              throw new Error(
-                getErrorMessage(
-                  verifyPayload,
-                  "Payment verification failed."
-                )
-              );
-            }
-            writeCart([]);
-            setCartIds([]);
-            setSuccess(true);
-          } catch (reason) {
-            setError(
-              reason instanceof Error
-                ? reason.message
-                : "Payment was received, but verification could not be completed. Contact support."
-            );
-          } finally {
-            setBusy(false);
-          }
-        },
-      });
-      checkout.on("payment.failed", (payment) => {
-        setError(
-          payment.error?.description ??
-            payment.error?.reason ??
-            "Razorpay could not complete the payment. Please try again.",
-        );
-      });
-      checkout.open();
+      window.location.assign(order.checkoutUrl);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -252,23 +174,12 @@ export default function CheckoutModal({
       );
       setBusy(false);
     }
-  }, [email, selectedProducts, razorpayReady]);
+  }, [email, selectedProducts]);
 
   if (!open) return null;
 
   return (
     <>
-      {/* Razorpay SDK */}
-      <Script
-        src="https://checkout.razorpay.com/v1/checkout.js"
-        strategy="afterInteractive"
-        onLoad={() => setRazorpayReady(true)}
-        onError={() =>
-          setError(
-            "Razorpay checkout could not be loaded. Check your connection and try again."
-          )
-        }
-      />
 
       {/* Backdrop */}
       <div
@@ -357,7 +268,7 @@ export default function CheckoutModal({
                         {product.category} · by {product.author}
                       </p>
                       <strong>
-                        ₹{product.price_inr.toLocaleString("en-IN")}
+                        {product.price_usd_cents == null ? "Price pending" : `$${((product.discount_price_usd_cents ?? product.price_usd_cents) / 100).toFixed(2)}`}
                       </strong>
                     </div>
                     <button
@@ -390,13 +301,13 @@ export default function CheckoutModal({
                 <div className="summary-item" key={product.id}>
                   <span>{product.title}</span>
                   <strong>
-                    ₹{product.price_inr.toLocaleString("en-IN")}
+                    {product.price_usd_cents == null ? "Price pending" : `$${((product.discount_price_usd_cents ?? product.price_usd_cents) / 100).toFixed(2)}`}
                   </strong>
                 </div>
               ))}
               <div className="summary-total">
                 <span>Total · one-time</span>
-                <strong>₹{total.toLocaleString("en-IN")}</strong>
+                <strong>${(total / 100).toFixed(2)}</strong>
               </div>
             </div>
 
@@ -417,7 +328,7 @@ export default function CheckoutModal({
               type="button"
               onClick={() => void beginPayment()}
               disabled={
-                busy || !selectedProducts.length || !email || !razorpayReady
+                busy || !selectedProducts.length || !email
               }
             >
               {busy ? (
@@ -425,7 +336,7 @@ export default function CheckoutModal({
                   <LoaderCircle className="spin" size={16} /> Processing…
                 </>
               ) : (
-                "Pay securely with Razorpay"
+                "Continue to secure checkout"
               )}
             </button>
           </div>

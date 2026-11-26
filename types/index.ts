@@ -5,16 +5,24 @@ export type Product = {
   title: string;
   description: string;
   cover_image_url: string;
-  price_inr: number;
+  /** Catalog price in USD cents. Older records may still have price_inr until reviewed by an admin. */
+  price_usd_cents?: number;
+  discount_price_usd_cents?: number;
+  price_inr?: number;
   category: ProductCategory;
   author: string;
   pages: number;
   popularity: number;
   created_at: string;
   featured: boolean;
+  published?: boolean;
   archived?: boolean;
   preview_images?: string[];
   file_url?: string | null;
+  page_images?: string[];
+  has_pdf?: boolean;
+  page_count?: number;
+  deleted_content?: boolean;
 };
 
 export type Order = {
@@ -24,7 +32,12 @@ export type Order = {
   payment_id: string;
   amount: number;
   status: "created" | "paid" | "failed" | "refunding" | "refunded";
-  razorpay_mode: "test" | "live";
+  payment_provider?: "dodo" | "razorpay";
+  payment_mode?: "test" | "live";
+  currency?: "USD" | "INR";
+  checkout_session_id?: string;
+  product_title?: string;
+  product_cover_image_url?: string;
   created_at: string;
 };
 
@@ -43,7 +56,7 @@ export type AdminSettings = {
   tagline: string;
   logo_url: string | null;
   support_email: string;
-  razorpay_mode: "test" | "live";
+  payment_mode: "test" | "live";
   maintenance_mode: boolean;
   updated_at: string;
 };

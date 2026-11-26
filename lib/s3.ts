@@ -77,6 +77,14 @@ export async function createDownloadUrl(key: string, expiresIn = 300): Promise<s
   );
 }
 
+export async function createReaderUrl(key: string, expiresIn = 300): Promise<string> {
+  return getSignedUrl(s3, new GetObjectCommand({
+    Bucket: s3Bucket,
+    Key: key,
+    ResponseContentDisposition: "inline",
+  }), { expiresIn });
+}
+
 export function getPublicFileUrl(key: string): string {
   const region = process.env.AWS_REGION || "us-east-1";
   return `https://${s3Bucket}.s3.${region}.amazonaws.com/${key

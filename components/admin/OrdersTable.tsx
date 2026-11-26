@@ -23,7 +23,7 @@ export default function OrdersTable({
   }, [orders, query, status]);
 
   function refund(order: AdminOrder) {
-    if (!window.confirm(`Issue a Razorpay refund for order ${order.id}?`)) return;
+    if (!window.confirm(`Issue a refund for order ${order.id} through Dodo Payments?`)) return;
     startTransition(async () => {
       const result = await refundOrder(order.id);
       setMessage(result.error ?? result.success ?? "");
@@ -38,7 +38,7 @@ export default function OrdersTable({
           <option>All</option><option>paid</option><option value="created">pending</option><option>refunding</option><option>failed</option><option>refunded</option>
         </select>
       </div>
-      {message && <p className={message.startsWith("Razorpay") || message.startsWith("Could") ? "admin-error" : "admin-message"} role="status">{message}</p>}
+      {message && <p className={message.includes("failed") || message.startsWith("Could") || message.startsWith("This is a historical") ? "admin-error" : "admin-message"} role="status">{message}</p>}
       <div className="admin-table-wrap">
         <table className="admin-table">
           <thead><tr><th>ORDER ID</th><th>CUSTOMER</th><th>PRODUCT</th><th>AMOUNT</th><th>STATUS</th><th>DATE</th><th>ACTION</th></tr></thead>
@@ -48,7 +48,7 @@ export default function OrdersTable({
                 <td><strong>{order.id.slice(0, 8)}</strong></td>
                 <td>{order.email}</td>
                 <td>{order.product_title}</td>
-                <td>{formatAdminMoney(order.amount)}</td>
+                <td>{formatAdminMoney(order.amount, order.currency ?? "INR")}</td>
                 <td><span className={`admin-badge admin-badge-${order.status}`}>{order.status === "created" ? "pending" : order.status}</span></td>
                 <td>{new Date(order.created_at).toLocaleDateString("en-IN")}</td>
                 <td>{order.status === "paid" ? <button className="admin-button admin-button-danger" disabled={pending} onClick={() => refund(order)}>Refund</button> : "—"}</td>

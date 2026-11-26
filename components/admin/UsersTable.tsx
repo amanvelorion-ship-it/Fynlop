@@ -11,7 +11,7 @@ export type AdminUserRow = {
   joinedAt: string;
   totalPurchases: number;
   blocked: boolean;
-  history: { product: string; amount: number; status: string; date: string }[];
+  history: { product: string; amount: number; currency?: "USD" | "INR"; status: string; date: string }[];
 };
 
 export default function UsersTable({
@@ -72,7 +72,7 @@ export default function UsersTable({
                 {selected.history.map((item, index) => (
                   <div className="admin-list-row" key={`${item.product}-${index}`}>
                     <span>{item.product}<br /><small>{new Date(item.date).toLocaleDateString("en-IN")} · {item.status}</small></span>
-                    <strong>{formatAdminMoney(item.amount)}</strong>
+                    <strong>{formatAdminMoney(item.amount, item.currency ?? "INR")}</strong>
                   </div>
                 ))}
               </div>

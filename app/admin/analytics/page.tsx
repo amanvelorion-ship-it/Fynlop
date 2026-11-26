@@ -8,10 +8,11 @@ export default async function AdminAnalyticsPage() {
   await requireAdmin();
   const orders = await fetchAdminOrders();
   const paid = orders.filter((order) => order.status === "paid");
+  const usdPaid = paid.filter((order) => order.currency === "USD");
   const productTotals = new Map<string, { count: number; revenue: number }>();
   const customerTotals = new Map<string, { count: number; revenue: number }>();
 
-  for (const order of paid) {
+  for (const order of usdPaid) {
     const product = productTotals.get(order.product_title) ?? { count: 0, revenue: 0 };
     product.count += 1;
     product.revenue += order.amount;
@@ -35,7 +36,7 @@ export default async function AdminAnalyticsPage() {
     <AdminShell>
       <AdminPageHeader eyebrow="PERFORMANCE" title="Analytics" description="Revenue and order trends across your store." />
       <AnalyticsCharts
-        orders={paid.map(({ amount, status, created_at }) => ({ amount, status, created_at }))}
+        orders={usdPaid.map(({ amount, status, created_at }) => ({ amount, status, created_at }))}
         topProducts={topProducts}
         topCustomers={topCustomers}
       />

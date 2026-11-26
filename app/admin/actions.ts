@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import { authCookieName, requireAdmin } from "../../lib/auth";
 import {
   getOrderById,
-  hasProductOrderHistory,
   getProduct,
   getStoreSettings,
   deleteProduct as removeProduct,
@@ -23,7 +22,8 @@ import {
   hasPdfHeader,
 } from "../../lib/s3";
 import { isValidProductId } from "../../lib/product-id";
-import { refundRazorpayPayment } from "../../lib/razorpay";
+import { dodoClient } from "../../lib/payments";
+import { parseUsdCents } from "../../lib/currency";
 import type { Product, ProductCategory } from "../../types";
 
 export type AdminLoginState = { error?: string };
@@ -78,7 +78,8 @@ export async function updateProduct(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const category = String(formData.get("category") ?? "");
-  const priceInr = Number(formData.get("price_inr"));
+  const priceUsdCents = parseUsdCents(String(formData.get("price_usd") ?? ""));
+  const discountPriceUsdCents = String(formData.get("discount_price_usd") ?? "").trim() ? parseUsdCents(String(formData.get("discount_price_usd"))) : undefined;
   const author = String(formData.get("author") ?? "").trim();
   const pages = Number(formData.get("pages"));
 
@@ -87,8 +88,8 @@ export async function updateProduct(formData: FormData) {
     !title ||
     !description ||
     !["Comics", "Books", "Manga"].includes(category) ||
-    !Number.isFinite(priceInr) ||
-    priceInr <= 0 ||
+    priceUsdCents === null ||
+    (discountPriceUsdCents !== undefined && (discountPriceUsdCents === null || discountPriceUsdCents >= priceUsdCents)) ||
     !Number.isInteger(pages) ||
     pages < 0
   ) {
@@ -103,7 +104,9 @@ export async function updateProduct(formData: FormData) {
       title,
       description,
       category: category as ProductCategory,
-      price_inr: Math.round(priceInr),
+      price_usd_cents: priceUsdCents,
+      discount_price_usd_cents: discountPriceUsdCents ?? undefined,
+      published: product.published !== false,
       author,
       pages,
     });
@@ -124,11 +127,6 @@ export async function deleteProduct(id: string) {
     const existing = await getProduct(id);
     if (!existing) return { error: "This product no longer exists." };
     product = existing;
-    if (await hasProductOrderHistory(id)) {
-      return {
-        error: "This book has order history and cannot be permanently deleted. Archive it to remove it from sale while preserving customers’ library access.",
-      };
-    }
     await removeProduct(id);
   } catch (error) {
     return { error: `Could not delete product: ${awsErrorMessage(error, "DynamoDB request failed.")}` };
@@ -138,6 +136,7 @@ export async function deleteProduct(id: string) {
     getUploadedFileKey(product.cover_image_url),
     getUploadedFileKey(product.file_url),
     ...(product.preview_images || []).map(getUploadedFileKey),
+    ...(product.page_images || []).map(getUploadedFileKey),
   ].filter((key): key is string => key !== null);
   revalidatePath("/admin/products");
   revalidatePath("/shop");
@@ -168,6 +167,19 @@ export async function setProductArchived(id: string, archived: boolean) {
   revalidatePath("/api/products");
   revalidatePath("/");
   return { success: archived ? "Book archived from sale. Existing library access is unchanged." : "Book restored to sale." };
+}
+
+export async function setProductPublished(id: string, published: boolean) {
+  await requireAdmin();
+  try {
+    const product = await getProduct(id);
+    if (!product) return { error: "This product no longer exists." };
+    await putProduct({ ...product, published });
+  } catch (error) {
+    return { error: `Could not update storefront visibility: ${awsErrorMessage(error, "DynamoDB request failed.")}` };
+  }
+  revalidatePath("/admin/products"); revalidatePath("/shop"); revalidatePath(`/shop/${id}`); revalidatePath("/");
+  return { success: published ? "Product published." : "Product unpublished. Existing purchases remain in customer libraries." };
 }
 
 export async function setProductFeatured(id: string, featured: boolean) {
@@ -208,7 +220,7 @@ export async function saveAdminSettings(
   const siteName = String(formData.get("site_name") ?? "").trim();
   const tagline = String(formData.get("tagline") ?? "").trim();
   const supportEmail = String(formData.get("support_email") ?? "").trim();
-  const mode = String(formData.get("razorpay_mode") ?? "");
+  const mode = String(formData.get("payment_mode") ?? "");
   const maintenanceMode = formData.get("maintenance_mode") === "on";
 
   if (
@@ -227,7 +239,7 @@ export async function saveAdminSettings(
       site_name: siteName,
       tagline,
       support_email: supportEmail,
-      razorpay_mode: mode === "live" ? "live" : "test",
+      payment_mode: mode === "live" ? "live" : "test",
       maintenance_mode: maintenanceMode,
       updated_at: new Date().toISOString(),
     });
@@ -252,20 +264,21 @@ export async function refundOrder(orderId: string) {
     return { error: `Could not reserve this refund: ${awsErrorMessage(error, "DynamoDB request failed.")}` };
   }
 
-  const { error: refundError } = await refundRazorpayPayment(
-    order.payment_id,
-    order.amount * 100,
-    order.razorpay_mode,
-  );
-  if (refundError) {
+  if (order.payment_provider !== "dodo" || order.payment_id === "pending") {
+    try { await updateOrderStatus(claimedOrder, "paid", "refunding"); } catch { /* status will be reviewed manually */ }
+    return { error: "This is a historical Razorpay payment. Issue its refund from the Razorpay dashboard." };
+  }
+  try {
+    await dodoClient(order.payment_mode ?? "test").refunds.create({ payment_id: order.payment_id });
+  } catch (refundError) {
     try {
       await updateOrderStatus(claimedOrder, "paid", "refunding");
     } catch (rollbackError) {
       return {
-        error: `Razorpay refund failed: ${refundError}. Could not restore the order status: ${awsErrorMessage(rollbackError, "DynamoDB request failed.")}`,
+        error: `Dodo refund failed: ${refundError}. Could not restore the order status: ${awsErrorMessage(rollbackError, "DynamoDB request failed.")}`,
       };
     }
-    return { error: `Razorpay refund failed: ${refundError}` };
+    return { error: `Dodo refund failed: ${awsErrorMessage(refundError, "Payment provider request failed.")}` };
   }
 
   try {
@@ -289,7 +302,8 @@ export async function createProduct(
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const category = String(formData.get("category") ?? "");
-  const priceInr = Number(formData.get("price_inr"));
+  const priceUsdCents = parseUsdCents(String(formData.get("price_usd") ?? ""));
+  const discountPriceUsdCents = String(formData.get("discount_price_usd") ?? "").trim() ? parseUsdCents(String(formData.get("discount_price_usd"))) : undefined;
   const author = String(formData.get("author") ?? "").trim();
   const pages = Number(formData.get("pages"));
   const featured = formData.get("featured") === "on";
@@ -297,6 +311,7 @@ export async function createProduct(
   const coverKey = String(formData.get("cover_key") ?? "");
   const pdfKey = String(formData.get("pdf_key") ?? "");
   const previewKeys = formData.getAll("preview_key").map(String);
+  const pageKeys = formData.getAll("page_key").map(String);
 
   if (
     !isValidProductId(productId) ||
@@ -306,12 +321,14 @@ export async function createProduct(
     description.length > 5000 ||
     !author ||
     !["Comics", "Books", "Manga"].includes(category) ||
-    !Number.isFinite(priceInr) ||
-    priceInr <= 0 ||
+    priceUsdCents === null ||
+    (discountPriceUsdCents !== undefined && (discountPriceUsdCents === null || discountPriceUsdCents >= priceUsdCents)) ||
     !Number.isInteger(pages) ||
     pages < 1 ||
     !new RegExp(`^covers/${productId}/cover\\.(jpg|png|webp)$`).test(coverKey) ||
-    pdfKey !== `pdfs/${productId}/edition.pdf` ||
+    (pdfKey && pdfKey !== `pdfs/${productId}/edition.pdf`) ||
+    (!pdfKey && pageKeys.length === 0) || pageKeys.length > 200 ||
+    pageKeys.some((key, index) => !new RegExp(`^pages/${productId}/page-${String(index + 1).padStart(4, "0")}\\.(jpg|png|webp)$`).test(key)) ||
     previewKeys.length > 3 ||
     previewKeys.some(
       (key, index) =>
@@ -321,12 +338,15 @@ export async function createProduct(
     return { error: "Check the product details and uploads, then try again." };
   }
 
-  const uploadedKeys = [coverKey, pdfKey, ...previewKeys];
+  const uploadedKeys = [coverKey, ...(pdfKey ? [pdfKey] : []), ...previewKeys, ...pageKeys];
 
   try {
-    const [coverUpload, pdfUpload, ...previewUploads] = await Promise.all(
-      uploadedKeys.map(getFileMetadata),
-    );
+    const uploads = await Promise.all(uploadedKeys.map(getFileMetadata));
+    const coverUpload = uploads[0];
+    const pdfUpload = pdfKey ? uploads[1] : null;
+    const previewOffset = pdfKey ? 2 : 1;
+    const previewUploads = uploads.slice(previewOffset, previewOffset + previewKeys.length);
+    const pageUploads = uploads.slice(previewOffset + previewKeys.length);
     const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
     if (
       !coverUpload.contentLength ||
@@ -335,12 +355,10 @@ export async function createProduct(
     ) {
       throw new Error("The cover upload is missing or exceeds the 3 MB image limit.");
     }
-    if (
-      !pdfUpload.contentLength ||
-      pdfUpload.contentLength > 50 * 1024 * 1024 ||
-      pdfUpload.contentType !== "application/pdf" ||
-      !(await hasPdfHeader(pdfKey))
-    ) {
+    if (pdfUpload && (
+      !pdfUpload.contentLength || pdfUpload.contentLength > 50 * 1024 * 1024 ||
+      pdfUpload.contentType !== "application/pdf" || !(await hasPdfHeader(pdfKey))
+    )) {
       throw new Error("The PDF upload is missing, invalid, or exceeds the 50 MB limit.");
     }
     if (
@@ -353,20 +371,24 @@ export async function createProduct(
     ) {
       throw new Error("A preview upload is missing or exceeds the 2 MB image limit.");
     }
+    if (pageUploads.some((upload) => !upload.contentLength || upload.contentLength > 8 * 1024 * 1024 || !allowedImageTypes.includes(upload.contentType ?? ""))) throw new Error("A page image is missing, invalid, or exceeds the 8 MB limit.");
 
     const product: Product = {
       id: productId,
       title,
       description,
       category: category as ProductCategory,
-      price_inr: Math.round(priceInr),
+      price_usd_cents: priceUsdCents,
+      discount_price_usd_cents: discountPriceUsdCents ?? undefined,
       author,
-      pages,
+      pages: pageKeys.length || pages,
       featured,
+      published: true,
       popularity: 0,
       created_at: new Date().toISOString(),
       cover_image_url: getPublicFileUrl(coverKey),
-      file_url: pdfKey,
+      file_url: pdfKey || null,
+      page_images: pageKeys,
       preview_images: previewKeys.map(getPublicFileUrl),
     };
     await putProduct(product, true);

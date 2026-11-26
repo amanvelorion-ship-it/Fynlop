@@ -6,7 +6,7 @@ import { ArrowLeft, BookOpen, ShoppingBag } from "lucide-react";
 import { connection } from "next/server";
 import AddToCartButton from "../../../components/AddToCartButton";
 import BookPurchaseButton from "../../../components/BookPurchaseButton";
-import { formatInrPaise } from "../../../lib/currency";
+import { formatUsdCents } from "../../../lib/currency";
 import { getProduct } from "../../../lib/products";
 
 async function ProductDetails({ id }: { id: string }) {
@@ -36,14 +36,15 @@ async function ProductDetails({ id }: { id: string }) {
             <span><BookOpen size={14} aria-hidden="true" /> <strong>{product.pages}</strong> pages</span>
           </div>
           <div className="detail-price">
-            <strong>{formatInrPaise(product.price_inr * 100)}</strong>
+            <strong>{formatUsdCents(product.discount_price_usd_cents ?? product.price_usd_cents ?? -1)}</strong>
+            {product.discount_price_usd_cents != null && <del className="product-compare-price">{formatUsdCents(product.price_usd_cents ?? -1)}</del>}
             <span>one-time · yours to keep in My Library</span>
           </div>
           <div className="detail-actions">
-            <BookPurchaseButton productId={product.id} title={product.title} />
-            <AddToCartButton productId={product.id} />
+            <BookPurchaseButton productId={product.id} disabled={product.price_usd_cents == null} />
+            <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
           </div>
-          <p className="checkout-help">Your private PDF download appears in My Library after payment is verified.</p>
+          <p className="checkout-help">{product.price_usd_cents == null ? "This legacy listing needs an administrator to set its USD catalog price before it can be purchased." : "Your library access appears after payment is verified. Download and save your own copy after purchase."}</p>
         </div>
       </section>
       {product.preview_images?.length ? (

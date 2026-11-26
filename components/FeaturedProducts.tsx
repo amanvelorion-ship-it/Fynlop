@@ -2,11 +2,13 @@ import { connection } from "next/server";
 import { getProducts } from "../lib/products";
 import ProductCard from "./ProductCard";
 
-export default async function FeaturedProducts() {
+export default async function FeaturedProducts({ mode = "featured" }: { mode?: "featured" | "new" | "popular" }) {
   await connection();
   const products = await getProducts();
   const featured = products.filter((product) => product.featured).slice(0, 6);
-  const selection = featured.length ? featured : products.slice(0, 6);
+  const selection = mode === "featured" && featured.length ? featured
+    : mode === "popular" ? [...products].sort((a, b) => b.popularity - a.popularity).slice(0, 6)
+    : products.slice(0, 6);
 
   if (!selection.length) {
     return (

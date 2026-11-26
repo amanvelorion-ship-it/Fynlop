@@ -6,6 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { Product } from "../types";
 import AddToCartButton from "./AddToCartButton";
+import { formatUsdCents } from "../lib/currency";
 
 export default function ProductCard({ product }: { product: Product }) {
   return (
@@ -38,9 +39,10 @@ export default function ProductCard({ product }: { product: Product }) {
         <p className="product-description">{product.description}</p>
         <div className="product-card-bottom">
           <div className="product-price">
-            <strong>₹{product.price_inr.toLocaleString("en-IN")}</strong>
+            <strong>{formatUsdCents(product.discount_price_usd_cents ?? product.price_usd_cents ?? -1)}</strong>
+            {product.discount_price_usd_cents != null && <span className="product-compare-price">{formatUsdCents(product.price_usd_cents ?? -1)}</span>}
           </div>
-          <AddToCartButton productId={product.id} />
+          <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
         </div>
       </div>
     </motion.article>

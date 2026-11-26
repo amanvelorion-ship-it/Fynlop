@@ -2,7 +2,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   BookOpen,
-  IndianRupee,
+  DollarSign,
   PackagePlus,
   ShoppingCart,
   Users,
@@ -22,7 +22,8 @@ export default async function AdminDashboardPage() {
     fetchAdminUsers(),
   ]);
   const paidOrders = orders.filter((order) => order.status === "paid");
-  const revenue = paidOrders.reduce((sum, order) => sum + order.amount, 0);
+  const usdPaidOrders = paidOrders.filter((order) => order.currency === "USD");
+  const revenue = usdPaidOrders.reduce((sum, order) => sum + order.amount, 0);
   const comicSales = new Map<string, number>();
   for (const order of paidOrders) {
     const product = products.find((item) => item.id === order.product_id);
@@ -41,7 +42,7 @@ export default async function AdminDashboardPage() {
         description="A snapshot of what is happening across your FYNLOP store."
       />
       <section className="admin-stats-grid" aria-label="Store statistics">
-        <StatsCard title="TOTAL REVENUE" value={formatAdminMoney(revenue)} icon={IndianRupee} detail="INR from paid orders" />
+        <StatsCard title="TOTAL REVENUE" value={formatAdminMoney(revenue)} icon={DollarSign} detail={`${usdPaidOrders.length} verified USD orders`} />
         <StatsCard title="TOTAL ORDERS" value={orders.length.toLocaleString("en-IN")} icon={ShoppingCart} detail={`${paidOrders.length} paid`}/>
         <StatsCard title="TOTAL USERS" value={users.length.toLocaleString("en-IN")} icon={Users} detail="Registered accounts" />
         <StatsCard title="BEST SELLING COMIC" value={bestComic?.[0] ?? "No sales yet"} icon={BookOpen} detail={bestComic ? `${bestComic[1]} purchases` : "Comic sales will appear here"} />
@@ -61,7 +62,7 @@ export default async function AdminDashboardPage() {
                     <td><strong>{order.id.slice(0, 8)}</strong></td>
                     <td>{order.email}</td>
                     <td>{order.product_title}</td>
-                    <td>{formatAdminMoney(order.amount)}</td>
+                    <td>{formatAdminMoney(order.amount, order.currency ?? "INR")}</td>
                     <td><span className={`admin-badge admin-badge-${order.status}`}>{order.status === "created" ? "pending" : order.status}</span></td>
                   </tr>
                 ))}

@@ -30,7 +30,7 @@ export default function ShopCatalog({
         product.author.toLowerCase().includes(query),
       )
       .sort((a, b) => {
-        if (sortOrder === "price-low") return a.price_inr - b.price_inr;
+        if (sortOrder === "price-low") return (a.discount_price_usd_cents ?? a.price_usd_cents ?? 0) - (b.discount_price_usd_cents ?? b.price_usd_cents ?? 0);
         if (sortOrder === "popular") return b.popularity - a.popularity;
         return b.created_at.localeCompare(a.created_at);
       });

@@ -1,25 +1,22 @@
-export function formatInrPaise(amountPaise: number): string {
-  if (!Number.isSafeInteger(amountPaise) || amountPaise < 0) {
-    throw new Error("Collection prices must be a non-negative integer number of paise.");
+export function formatUsdCents(cents: number): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) return "Price pending";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+}
+
+export function formatAdminMoney(cents: number, currency: "USD" | "INR" = "USD"): string {
+  if (currency === "INR") {
+    return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(cents);
   }
-  const rupees = Math.floor(amountPaise / 100);
-  const paise = amountPaise % 100;
-  return `₹${rupees.toLocaleString("en-IN")}.${String(paise).padStart(2, "0")}`;
+  return formatUsdCents(cents);
 }
 
-export function formatAdminMoney(amountInr: number): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amountInr);
+export function formatAdminAxisMoney(cents: number): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(cents / 100);
 }
 
-export function formatAdminAxisMoney(amountInr: number): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(amountInr);
+export function parseUsdCents(value: string): number | null {
+  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const [whole, fraction = ""] = value.trim().split(".");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
