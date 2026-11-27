@@ -56,7 +56,7 @@ export async function signInAdmin(
     (await cookies()).set(authCookieName, session.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: "strict",
       path: "/",
       maxAge: session.expiresIn,
     });
@@ -87,7 +87,7 @@ export async function updateProduct(formData: FormData) {
     !id ||
     !title ||
     !description ||
-    !["Comics", "Books", "Manga"].includes(category) ||
+    !["Comics", "Books"].includes(category) ||
     priceUsdCents === null ||
     (discountPriceUsdCents !== undefined && (discountPriceUsdCents === null || discountPriceUsdCents >= priceUsdCents)) ||
     !Number.isInteger(pages) ||
@@ -266,7 +266,7 @@ export async function refundOrder(orderId: string) {
 
   if (order.payment_provider !== "dodo" || order.payment_id === "pending") {
     try { await updateOrderStatus(claimedOrder, "paid", "refunding"); } catch { /* status will be reviewed manually */ }
-    return { error: "This is a historical Razorpay payment. Issue its refund from the Razorpay dashboard." };
+    return { error: "This order used a legacy payment provider and cannot be refunded here. Contact support." };
   }
   try {
     await dodoClient(order.payment_mode ?? "test").refunds.create({ payment_id: order.payment_id });
@@ -281,16 +281,10 @@ export async function refundOrder(orderId: string) {
     return { error: `Dodo refund failed: ${awsErrorMessage(refundError, "Payment provider request failed.")}` };
   }
 
-  try {
-    await updateOrderStatus(claimedOrder, "refunded", "refunding");
-  } catch (error) {
-    return {
-      error: `The payment was refunded, but the order status could not be updated: ${awsErrorMessage(error, "DynamoDB request failed.")}`,
-    };
-  }
+  // Status will be updated to 'refunded' by the webhook handler when refund.succeeded arrives.
   revalidatePath("/admin/orders");
   revalidatePath("/admin/dashboard");
-  return { success: "Refund issued." };
+  return { success: "Refund initiated. The order status will update when Dodo confirms the refund." };
 }
 
 export async function createProduct(
@@ -320,7 +314,7 @@ export async function createProduct(
     !description ||
     description.length > 5000 ||
     !author ||
-    !["Comics", "Books", "Manga"].includes(category) ||
+    !["Comics", "Books"].includes(category) ||
     priceUsdCents === null ||
     (discountPriceUsdCents !== undefined && (discountPriceUsdCents === null || discountPriceUsdCents >= priceUsdCents)) ||
     !Number.isInteger(pages) ||

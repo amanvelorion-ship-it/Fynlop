@@ -13,6 +13,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "Choose valid books to purchase." }, { status: 400 });
     }
     const productIds = [...new Set(body.productIds as string[])];
+    if (productIds.some((id) => id.length > 120)) {
+      return Response.json({ error: "Invalid product selection." }, { status: 400 });
+    }
     if (!productIds.length || productIds.length > 20) return Response.json({ error: "Choose between 1 and 20 books." }, { status: 400 });
     const [products, existingOrders, settings] = await Promise.all([
       Promise.all(productIds.map(getProduct)), getOrdersByUser(user.id), getStoreSettings(),
@@ -35,7 +38,9 @@ export async function POST(request: Request) {
     }));
     await reserveDodoCheckout(orders);
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? new URL(request.url).origin;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (!appUrl) throw new Error("NEXT_PUBLIC_APP_URL is not configured.");
+    const baseUrl = appUrl.replace(/\/$/, "");
     const session = await dodoClient(mode).checkoutSessions.create({
       product_cart: selected.map((product) => ({ product_id: dodoProductId(mode), quantity: 1, amount: product.discount_price_usd_cents ?? product.price_usd_cents! })),
       customer: { email: user.email },

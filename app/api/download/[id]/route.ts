@@ -1,5 +1,5 @@
 import { getAuthenticatedUser } from "../../../../lib/auth";
-import { getOrdersByUser } from "../../../../lib/dynamodb";
+import { getOrdersByUser, getUser } from "../../../../lib/dynamodb";
 import { getProduct } from "../../../../lib/dynamodb";
 import { createDownloadUrl, fileExists } from "../../../../lib/s3";
 
@@ -11,6 +11,10 @@ export async function POST(
     const user = await getAuthenticatedUser();
     if (!user) {
       return Response.json({ error: "Sign in to access your library." }, { status: 401 });
+    }
+    const userRecord = await getUser(user.id);
+    if (userRecord?.blocked === true) {
+      return Response.json({ error: "Your account has been suspended." }, { status: 401 });
     }
 
     const { id } = await context.params;

@@ -1,10 +1,12 @@
 import { getAuthenticatedUser } from "../../../../lib/auth";
-import { getOrdersByUser, getProduct, getReadingProgress, saveReadingProgress } from "../../../../lib/dynamodb";
+import { getOrdersByUser, getProduct, getReadingProgress, getUser, saveReadingProgress } from "../../../../lib/dynamodb";
 import { createReaderUrl, fileExists } from "../../../../lib/s3";
 
 async function authorized(request: Request, id: string) {
   const user = await getAuthenticatedUser(request.headers.get("authorization"));
   if (!user) return { response: Response.json({ error: "Sign in to read your books." }, { status: 401 }) };
+  const userRecord = await getUser(user.id);
+  if (userRecord?.blocked === true) return { response: Response.json({ error: "Your account has been suspended." }, { status: 401 }) };
   const orders = await getOrdersByUser(user.id);
   if (!orders.some((order) => order.product_id === id && order.status === "paid")) return { response: Response.json({ error: "This book is not in your library." }, { status: 403 }) };
   const product = await getProduct(id);

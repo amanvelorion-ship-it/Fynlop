@@ -11,7 +11,7 @@ import {
 } from "../../app/admin/actions";
 import type { Product, ProductCategory } from "../../types";
 
-const categories: ProductCategory[] = ["Comics", "Books", "Manga"];
+const categories: ProductCategory[] = ["Comics", "Books"];
 
 export default function ProductsTable({ products }: { products: Product[] }) {
   const [query, setQuery] = useState("");

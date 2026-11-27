@@ -5,6 +5,10 @@ export function formatUsdCents(cents: number): string {
 
 export function formatAdminMoney(cents: number, currency: "USD" | "INR" = "USD"): string {
   if (currency === "INR") {
+    // Legacy INR orders stored whole rupees (not paise). Do not divide by 100.
+    if (cents > 100000) {
+      console.warn("formatAdminMoney: suspiciously large INR value, verify this is whole rupees not paise:", cents);
+    }
     return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(cents);
   }
   return formatUsdCents(cents);

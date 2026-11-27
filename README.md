@@ -6,7 +6,7 @@ A digital comics and books storefront built with Next.js 16, TypeScript, AWS Dyn
 
 1. Install dependencies with `npm install`.
 2. Configure `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_COGNITO_USER_POOL_ID`, `AWS_COGNITO_CLIENT_ID`, `AWS_S3_BUCKET`, `AWS_SES_FROM_EMAIL`, `ADMIN_EMAIL`, and the four `DYNAMODB_*_TABLE` values in `.env.local`.
-3. Run `node scripts/setup-aws.js` to create or reuse the DynamoDB tables, S3 bucket and Cognito resources. Verify the SES sender before sending customer email.
+3. Run `node scripts/setup-aws.js` to create or reuse the DynamoDB tables, S3 bucket and Cognito resources. The script configures Cognito verification codes to use the branded FYNLOP SES template. Verify the SES sender before testing sign-up; if it wasn't verified yet, rerun setup after verification.
 4. Start with `npm run dev`. Register the `ADMIN_EMAIL` address at `/my-library`, verify the emailed code, then sign in at `/admin`.
 
 PDFs stay in private S3 storage. Downloads use short lived signed URLs only after account purchase verification. The in-app reader uses a separate short lived inline URL and stores reading progress in the existing DynamoDB users table.
@@ -19,11 +19,14 @@ Configure these server-only variables:
 
 - Test: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PRODUCT_ID`
 - Live: `DODO_LIVE_API_KEY`, `DODO_LIVE_WEBHOOK_KEY`, `DODO_LIVE_PRODUCT_ID`
-- Optional: `NEXT_PUBLIC_APP_URL`, `DODO_PAYMENTS_RETURN_URL`
+- Required: `NEXT_PUBLIC_APP_URL`
+- Optional: `DODO_PAYMENTS_RETURN_URL`
 
 Choose test or live mode in Admin → Settings. Add `POST https://<your-domain>/api/payments/webhook` to both Dodo webhook configurations and subscribe to `payment.succeeded`, `payment.failed`, and `refund.succeeded`. The webhook endpoint verifies both configured signing secrets and stores each processed event idempotently.
 
 Dodo account approval, test/live API keys, product IDs and webhook endpoint configuration must be completed in the Dodo dashboard. Dodo checkout may show a customer’s local payment currency depending on account-level provider settings; the FYNLOP catalog remains USD and the checkout is requested as USD with currency selection disabled.
+
+Legacy Razorpay orders are preserved as read-only records.
 
 ## USD catalog
 

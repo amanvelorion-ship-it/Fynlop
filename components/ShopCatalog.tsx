@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import ProductCard from "./ProductCard";
 import type { Product } from "../types";
 
-const categories = ["All", "Comics", "Books", "Manga"] as const;
+const categories = ["All", "Comics", "Books"] as const;
 type Category = (typeof categories)[number];
 type SortOrder = "latest" | "price-low" | "popular";
 

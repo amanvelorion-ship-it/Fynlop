@@ -1,4 +1,6 @@
-export type ProductCategory = "Comics" | "Books" | "Manga";
+// Note: legacy DynamoDB records may still carry category "Manga".
+// The app displays these as "Comics" on the storefront.
+export type ProductCategory = "Comics" | "Books";
 
 export type Product = {
   id: string;
@@ -32,7 +34,7 @@ export type Order = {
   payment_id: string;
   amount: number;
   status: "created" | "paid" | "failed" | "refunding" | "refunded";
-  payment_provider?: "dodo" | "razorpay";
+  payment_provider?: "dodo";
   payment_mode?: "test" | "live";
   currency?: "USD" | "INR";
   checkout_session_id?: string;

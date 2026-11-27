@@ -60,7 +60,7 @@ export default function AdminSidebar({ adminEmail }: { adminEmail: string }) {
             Sign out
           </button>
         </form>
-        <p>ADMIN · {adminEmail}</p>
+        <p>ADMIN · {adminEmail.replace(/^[^@]+/, "•••")}</p>
       </div>
     </aside>
   );

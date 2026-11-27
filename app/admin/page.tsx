@@ -22,7 +22,7 @@ export default function AdminLoginPage() {
             Configure the AWS Cognito user pool, client, and admin email before signing in.
           </p>
         )}
-        <AdminLoginForm email={process.env.ADMIN_EMAIL ?? ""} />
+        <AdminLoginForm />
       </section>
     </main>
   );

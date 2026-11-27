@@ -5,6 +5,9 @@ import type { Product } from "../types";
 
 function withoutPrivateFile(product: Product): Product {
   const publicProduct = { ...product };
+  if ((publicProduct as { category?: string }).category === "Manga") {
+    publicProduct.category = "Comics";
+  }
   publicProduct.has_pdf = Boolean(product.file_url);
   publicProduct.page_count = product.page_images?.length ?? product.pages;
   delete publicProduct.file_url;

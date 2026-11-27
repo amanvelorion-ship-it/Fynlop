@@ -182,7 +182,7 @@ export default function ProductForm() {
           <label className="wide">Description<textarea className="admin-textarea" name="description" required maxLength={5000} /></label>
           <label>Category
             <select className="admin-select" name="category" defaultValue="Comics">
-              <option>Comics</option><option>Books</option><option>Manga</option>
+              <option>Comics</option><option>Books</option>
             </select>
           </label>
           <label>Author<input className="admin-input" name="author" required maxLength={120} /></label>
