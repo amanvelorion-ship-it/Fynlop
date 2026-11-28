@@ -2,14 +2,20 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, BookOpen } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import type { CSSProperties } from "react";
 import type { Product } from "../types";
 import AddToCartButton from "./AddToCartButton";
 import { formatUsdCents } from "../lib/currency";
 
-export default function ProductCard({ product }: { product: Product }) {
+export default function ProductCard({
+  product,
+  owned = false,
+}: {
+  product: Product;
+  owned?: boolean;
+}) {
   return (
     <motion.article
       className="product-card"
@@ -45,7 +51,13 @@ export default function ProductCard({ product }: { product: Product }) {
             <strong>{formatUsdCents(product.discount_price_usd_cents ?? product.price_usd_cents ?? -1)}</strong>
             {product.discount_price_usd_cents != null && <span className="product-compare-price">{formatUsdCents(product.price_usd_cents ?? -1)}</span>}
           </div>
-          <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
+          {owned ? (
+            <Link className="button button-secondary add-button" href="/my-library">
+              <BookOpen aria-hidden="true" size={16} /> Open library
+            </Link>
+          ) : (
+            <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
+          )}
         </div>
       </div>
     </motion.article>

@@ -63,8 +63,8 @@ export async function POST(request: Request) {
     title.length > 100 ||
     !isUploadFile(cover) ||
     (pdf !== undefined && !isUploadFile(pdf)) ||
-    (previews !== undefined && !Array.isArray(previews)) ||
-    (Array.isArray(previews) && (previews.length > 3 || !previews.every(isUploadFile))) ||
+    !Array.isArray(previews) ||
+    (Array.isArray(previews) && (previews.length < 3 || previews.length > 5 || !previews.every(isUploadFile))) ||
     (pages !== undefined && !Array.isArray(pages)) ||
     (Array.isArray(pages) && (pages.length > 200 || !pages.every(isUploadFile))) ||
     (!isUploadFile(pdf) && (!Array.isArray(pages) || pages.length === 0))
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     pageFiles.some((file, index) => file.size < 1 || file.size > 100 * 1024 * 1024 || !pageExtensions[index])
   ) {
     return Response.json({
-      error: "Covers and previews must be 50 MB or smaller; book pages and PDFs must be 100 MB or smaller.",
+    error: "Choose 3–5 preview images. Covers and previews must be 50 MB or smaller; book pages and PDFs must be 100 MB or smaller.",
     }, { status: 400 });
   }
 
@@ -160,7 +160,7 @@ export async function DELETE(request: Request) {
     const keys = [
       ...extensions.map((extension) => `covers/${productId}/cover.${extension}`),
       `pdfs/${productId}/edition.pdf`,
-      ...[1, 2, 3].flatMap((index) =>
+      ...[1, 2, 3, 4, 5].flatMap((index) =>
         extensions.map((extension) => `previews/${productId}/preview-${index}.${extension}`),
       ),
       ...Array.from({ length: 200 }, (_, index) =>

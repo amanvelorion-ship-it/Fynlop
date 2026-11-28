@@ -11,9 +11,11 @@ type SortOrder = "latest" | "price-low" | "popular";
 export default function ShopCatalog({
   initialCategory,
   products,
+  ownedProductIds,
 }: {
   initialCategory: Category;
   products: Product[];
+  ownedProductIds: string[];
 }) {
   const [category, setCategory] = useState<Category>(initialCategory);
   const [search, setSearch] = useState("");
@@ -80,7 +82,7 @@ export default function ShopCatalog({
       {filteredProducts.length ? (
         <div className="product-grid">
           {filteredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard key={product.id} product={product} owned={ownedProductIds.includes(product.id)} />
           ))}
         </div>
       ) : (

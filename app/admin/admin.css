@@ -1022,3 +1022,9 @@ body:has(.admin-login-page) .site-footer {
 .book-page-sorter span { overflow: hidden; color: #a9a5b5; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .book-page-sorter button { padding: 5px 7px; border: 1px solid rgba(168,85,247,.22); background: transparent; color: #e7d9ff; cursor: pointer; font-size: 8px; }
 .book-page-sorter button:hover { border-color: #a855f7; }
+.preview-page-sorter { grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap: 12px; }
+.preview-page-sorter > .preview-image-card { grid-template-columns: 1fr; align-content: start; gap: 8px; }
+.preview-page-sorter .preview-image-card img { width: 100%; height: auto; max-height: 360px; grid-row: auto; object-fit: contain; background: transparent; }
+.preview-page-sorter .preview-image-card > span { white-space: normal; overflow-wrap: anywhere; }
+.preview-order-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-order-actions button:disabled { opacity: .45; cursor: not-allowed; }

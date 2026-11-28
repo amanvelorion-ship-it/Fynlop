@@ -71,8 +71,22 @@ export default function ProductForm() {
   const [pending, startTransition] = useTransition();
   const [pageFiles, setPageFiles] = useState<File[]>([]);
   const [draggedPage, setDraggedPage] = useState<number | null>(null);
+  const [previewFiles, setPreviewFiles] = useState<File[]>([]);
+  const [draggedPreview, setDraggedPreview] = useState<number | null>(null);
   const pagePreviews = useMemo(() => pageFiles.map((file) => ({ file, url: URL.createObjectURL(file) })), [pageFiles]);
+  const storefrontPreviews = useMemo(() => previewFiles.map((file) => ({ file, url: URL.createObjectURL(file) })), [previewFiles]);
   useEffect(() => () => pagePreviews.forEach((page) => URL.revokeObjectURL(page.url)), [pagePreviews]);
+  useEffect(() => () => storefrontPreviews.forEach((preview) => URL.revokeObjectURL(preview.url)), [storefrontPreviews]);
+
+  function movePreview(from: number, to: number) {
+    setPreviewFiles((items) => {
+      if (from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
+      const next = [...items];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,9 +95,7 @@ export default function ProductForm() {
     const title = String(formData.get("title") ?? "").trim();
     const cover = formData.get("cover");
     const pdf = formData.get("pdf");
-    const previews = formData.getAll("previews").filter(
-      (file): file is File => file instanceof File && file.size > 0,
-    );
+    const previews = previewFiles;
     const orderedPages = pageFiles;
     formData.delete("cover");
     formData.delete("pdf");
@@ -91,6 +103,10 @@ export default function ProductForm() {
 
     if (!(cover instanceof File) || (!(pdf instanceof File) && !orderedPages.length)) {
       setState({ error: "Add a cover and either a PDF edition or at least one ordered page image." });
+      return;
+    }
+    if (previews.length < 3 || previews.length > 5) {
+      setState({ error: "Choose between 3 and 5 preview pages for the storefront." });
       return;
     }
 
@@ -147,6 +163,8 @@ export default function ProductForm() {
         const result = await createProduct({}, formData);
         if (result.error) throw new Error(result.error);
         setState(result);
+        setPreviewFiles([]);
+        setPageFiles([]);
         form.reset();
       } catch (error) {
         const message = error instanceof Error ? error.message : "Product upload failed.";
@@ -214,9 +232,45 @@ export default function ProductForm() {
               <button type="button" aria-label={`Remove page ${index + 1}`} onClick={() => setPageFiles((items) => items.filter((_, pageIndex) => pageIndex !== index))}>Remove</button>
             </div>)}
           </div>}
-          <label className="admin-upload wide">Preview pages (up to 3 · portrait 1200 × 1800 px recommended · max 50 MB each)
-            <input name="previews" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+          <label className="admin-upload wide">Preview pages (choose 3–5 · JPG, PNG, WebP · max 50 MB each)
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => {
+              const incoming = Array.from(event.currentTarget.files ?? []);
+              const remaining = Math.max(0, 5 - previewFiles.length);
+              if (incoming.length > remaining) {
+                setState({ error: "You can add up to 5 preview pages. Remove a page before adding another." });
+              } else if (incoming.length) {
+                setState((current) => ({ ...current, error: undefined }));
+              }
+              setPreviewFiles((current) => [...current, ...incoming.slice(0, remaining)]);
+              event.currentTarget.value = "";
+            }} />
           </label>
+          {storefrontPreviews.length > 0 && <>
+            <p className="admin-muted wide">Storefront preview · drag pages to set their display order. Use the arrows for precise positioning.</p>
+            <div className="book-page-sorter preview-page-sorter wide" aria-label="Storefront preview order">
+              {storefrontPreviews.map((preview, index) => <div
+                className="preview-image-card"
+                key={`${preview.file.name}-${index}`}
+                draggable
+                onDragStart={() => setDraggedPreview(index)}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={() => {
+                  if (draggedPreview !== null) movePreview(draggedPreview, index);
+                  setDraggedPreview(null);
+                }}
+                onDragEnd={() => setDraggedPreview(null)}
+              >
+                <img src={preview.url} alt={`Storefront preview page ${index + 1}`} />
+                <strong>Preview {String(index + 1).padStart(2, "0")}</strong>
+                <span>{preview.file.name}</span>
+                <div className="preview-order-actions">
+                  <button type="button" aria-label={`Move preview ${index + 1} left`} disabled={index === 0} onClick={() => movePreview(index, index - 1)}>← Move left</button>
+                  <button type="button" aria-label={`Move preview ${index + 1} right`} disabled={index === storefrontPreviews.length - 1} onClick={() => movePreview(index, index + 1)}>Move right →</button>
+                  <button type="button" aria-label={`Remove preview ${index + 1}`} onClick={() => setPreviewFiles((items) => items.filter((_, previewIndex) => previewIndex !== index))}>Remove</button>
+                </div>
+              </div>)}
+            </div>
+          </>}
         </div>
         <p className="admin-muted">Set the one-time catalog price in USD. Customers can download the PDF when supplied or read ordered page images online. Ask customers to save their own downloaded copies.</p>
       </div>

@@ -314,7 +314,8 @@ export async function createProduct(
     (pdfKey && pdfKey !== `pdfs/${productId}/edition.pdf`) ||
     (!pdfKey && pageKeys.length === 0) || pageKeys.length > 200 ||
     pageKeys.some((key, index) => !new RegExp(`^pages/${productId}/page-${String(index + 1).padStart(4, "0")}\\.(jpg|png|webp)$`).test(key)) ||
-    previewKeys.length > 3 ||
+    previewKeys.length < 3 ||
+    previewKeys.length > 5 ||
     previewKeys.some(
       (key, index) =>
         !new RegExp(`^previews/${productId}/preview-${index + 1}\\.(jpg|png|webp)$`).test(key),
