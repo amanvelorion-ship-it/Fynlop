@@ -198,13 +198,13 @@ export default function ProductForm() {
       <div className="admin-setting-panel">
         <h2>Cover and digital edition</h2>
         <div className="admin-form-grid">
-          <label className="admin-upload">Cover image (JPG, PNG, WebP · 1600 × 2400 px recommended · max 3 MB)
+          <label className="admin-upload">Cover image (JPG, PNG, WebP · 1600 × 2400 px recommended · max 50 MB)
             <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required />
           </label>
-          <label className="admin-upload">PDF edition (optional · max 50 MB)
+          <label className="admin-upload">PDF edition (optional · max 100 MB)
             <input name="pdf" type="file" accept="application/pdf,.pdf" />
           </label>
-          <label className="admin-upload wide">Or upload ordered page images (JPG, PNG, WebP · max 8 MB each · up to 200)
+          <label className="admin-upload wide">Or upload ordered page images (JPG, PNG, WebP · max 100 MB each · up to 200)
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setPageFiles((current) => [...current, ...Array.from(event.target.files ?? [])].slice(0, 200))} />
           </label>
           {pagePreviews.length > 0 && <div className="book-page-sorter wide" aria-label="Uploaded page order">
@@ -213,7 +213,7 @@ export default function ProductForm() {
               <button type="button" aria-label={`Remove page ${index + 1}`} onClick={() => setPageFiles((items) => items.filter((_, pageIndex) => pageIndex !== index))}>Remove</button>
             </div>)}
           </div>}
-          <label className="admin-upload wide">Preview pages (up to 3 · portrait 1200 × 1800 px recommended · max 2 MB each)
+          <label className="admin-upload wide">Preview pages (up to 3 · portrait 1200 × 1800 px recommended · max 50 MB each)
             <input name="previews" type="file" accept="image/jpeg,image/png,image/webp" multiple />
           </label>
         </div>

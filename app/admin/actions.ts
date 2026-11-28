@@ -344,28 +344,28 @@ export async function createProduct(
     const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
     if (
       !coverUpload.contentLength ||
-      coverUpload.contentLength > 3 * 1024 * 1024 ||
+      coverUpload.contentLength > 50 * 1024 * 1024 ||
       !allowedImageTypes.includes(coverUpload.contentType ?? "")
     ) {
-      throw new Error("The cover upload is missing or exceeds the 3 MB image limit.");
+      throw new Error("The cover upload is missing or exceeds the 50 MB image limit.");
     }
     if (pdfUpload && (
-      !pdfUpload.contentLength || pdfUpload.contentLength > 50 * 1024 * 1024 ||
+      !pdfUpload.contentLength || pdfUpload.contentLength > 100 * 1024 * 1024 ||
       pdfUpload.contentType !== "application/pdf" || !(await hasPdfHeader(pdfKey))
     )) {
-      throw new Error("The PDF upload is missing, invalid, or exceeds the 50 MB limit.");
+      throw new Error("The PDF upload is missing, invalid, or exceeds the 100 MB limit.");
     }
     if (
       previewUploads.some(
         (upload) =>
           !upload.contentLength ||
-          upload.contentLength > 2 * 1024 * 1024 ||
+          upload.contentLength > 50 * 1024 * 1024 ||
           !allowedImageTypes.includes(upload.contentType ?? ""),
       )
     ) {
-      throw new Error("A preview upload is missing or exceeds the 2 MB image limit.");
+      throw new Error("A preview upload is missing or exceeds the 50 MB image limit.");
     }
-    if (pageUploads.some((upload) => !upload.contentLength || upload.contentLength > 8 * 1024 * 1024 || !allowedImageTypes.includes(upload.contentType ?? ""))) throw new Error("A page image is missing, invalid, or exceeds the 8 MB limit.");
+    if (pageUploads.some((upload) => !upload.contentLength || upload.contentLength > 100 * 1024 * 1024 || !allowedImageTypes.includes(upload.contentType ?? ""))) throw new Error("A page image is missing, invalid, or exceeds the 100 MB limit.");
 
     const product: Product = {
       id: productId,

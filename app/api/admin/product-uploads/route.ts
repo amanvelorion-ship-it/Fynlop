@@ -79,18 +79,18 @@ export async function POST(request: Request) {
   const pageExtensions = pageFiles.map((file) => imageExtension(file.type));
   if (
     cover.size < 1 ||
-    cover.size > 3 * 1024 * 1024 ||
+    cover.size > 50 * 1024 * 1024 ||
     !coverExtension ||
-    (isUploadFile(pdf) && (pdf.size < 1 || pdf.size > 50 * 1024 * 1024 || pdf.type !== "application/pdf")) ||
+    (isUploadFile(pdf) && (pdf.size < 1 || pdf.size > 100 * 1024 * 1024 || pdf.type !== "application/pdf")) ||
     previewFiles.some((file, index) =>
       file.size < 1 ||
-      file.size > 2 * 1024 * 1024 ||
+      file.size > 50 * 1024 * 1024 ||
       !previewExtensions[index],
     ) ||
-    pageFiles.some((file, index) => file.size < 1 || file.size > 8 * 1024 * 1024 || !pageExtensions[index])
+    pageFiles.some((file, index) => file.size < 1 || file.size > 100 * 1024 * 1024 || !pageExtensions[index])
   ) {
     return Response.json({
-      error: "Covers must be under 3 MB, previews under 2 MB, book pages under 8 MB, and PDFs under 50 MB.",
+      error: "Covers and previews must be 50 MB or smaller; book pages and PDFs must be 100 MB or smaller.",
     }, { status: 400 });
   }
 

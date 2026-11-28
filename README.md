@@ -11,6 +11,12 @@ A digital comics and books storefront built with Next.js 16, TypeScript, AWS Dyn
 
 PDFs stay in private S3 storage. Downloads use short lived signed URLs only after account purchase verification. The in-app reader uses a separate short lived inline URL and stores reading progress in the existing DynamoDB users table.
 
+### Local and Preview testing
+
+Use `.env.example` as the variable-name template for `.env.local`. Set up separate test AWS resources (including a test S3 bucket and DynamoDB tables) and use test-only credentials; do not point local tests at production data.
+
+For Vercel testing, configure the same required AWS and Cognito variables under **Settings → Environment Variables → Preview**, using isolated test resources and credentials. Preview deployments do not inherit Production variables. Set `NEXT_PUBLIC_APP_URL` to the Preview deployment's public URL and use Dodo test-mode values (`DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, and `DODO_PRODUCT_ID`) only if testing checkout. Redeploy after changing variables. Keep the live Dodo variables unset in Preview.
+
 ## Dodo Payments setup
 
 Create one reusable USD Dodo digital product in each Dodo environment and enable its **pay what you want** setting. Dodo only honors the checkout line item `amount` override for products with that setting enabled. The app supplies the selected catalog amount in cents. Checkout sessions are created server side; purchases are only granted when the raw webhook passes Dodo SDK signature verification.
