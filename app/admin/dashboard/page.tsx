@@ -24,14 +24,12 @@ export default async function AdminDashboardPage() {
   const paidOrders = orders.filter((order) => order.status === "paid");
   const usdPaidOrders = paidOrders.filter((order) => order.currency === "USD");
   const revenue = usdPaidOrders.reduce((sum, order) => sum + order.amount, 0);
-  const comicSales = new Map<string, number>();
+  const productSales = new Map<string, number>();
   for (const order of paidOrders) {
     const product = products.find((item) => item.id === order.product_id);
-    if (product?.category === "Comics") {
-      comicSales.set(product.title, (comicSales.get(product.title) ?? 0) + 1);
-    }
+    if (product) productSales.set(product.title, (productSales.get(product.title) ?? 0) + 1);
   }
-  const bestComic = [...comicSales.entries()].sort((a, b) => b[1] - a[1])[0];
+  const bestSeller = [...productSales.entries()].sort((a, b) => b[1] - a[1])[0];
   const recentOrders = orders.slice(0, 10);
 
   return (
@@ -45,7 +43,7 @@ export default async function AdminDashboardPage() {
         <StatsCard title="TOTAL REVENUE" value={formatAdminMoney(revenue)} icon={DollarSign} detail={`${usdPaidOrders.length} verified USD orders`} />
         <StatsCard title="TOTAL ORDERS" value={orders.length.toLocaleString("en-IN")} icon={ShoppingCart} detail={`${paidOrders.length} paid`}/>
         <StatsCard title="TOTAL USERS" value={users.length.toLocaleString("en-IN")} icon={Users} detail="Registered accounts" />
-        <StatsCard title="BEST SELLING COMIC" value={bestComic?.[0] ?? "No sales yet"} icon={BookOpen} detail={bestComic ? `${bestComic[1]} purchases` : "Comic sales will appear here"} />
+        <StatsCard title="BEST SELLING PRODUCT" value={bestSeller?.[0] ?? "No sales yet"} icon={BookOpen} detail={bestSeller ? `${bestSeller[1]} purchases` : "Product sales will appear here"} />
       </section>
       <div className="admin-dashboard-grid">
         <section className="admin-panel">

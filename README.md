@@ -21,10 +21,10 @@ For Vercel testing, configure the same required AWS and Cognito variables under 
 
 Create one reusable USD Dodo digital product in each Dodo environment and enable its **pay what you want** setting. Dodo only honors the checkout line item `amount` override for products with that setting enabled. The app supplies the selected catalog amount in cents. Checkout sessions are created server side; purchases are only granted when the raw webhook passes Dodo SDK signature verification.
 
-Configure these server-only variables:
+Configure these server-only variables. API keys and webhook signing secrets belong in `.env.local` and Vercel Environment Variables. Product IDs can be entered in Admin → Payments or supplied through environment variables:
 
-- Test: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PRODUCT_ID`
-- Live: `DODO_LIVE_API_KEY`, `DODO_LIVE_WEBHOOK_KEY`, `DODO_LIVE_PRODUCT_ID`
+- Test: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` (or `DODO_PAYMENTS_SIGNING_SECRET`), `DODO_PRODUCT_ID`
+- Live: `DODO_LIVE_API_KEY`, `DODO_LIVE_WEBHOOK_KEY` (or `DODO_LIVE_SIGNING_SECRET`), `DODO_LIVE_PRODUCT_ID`
 - Required: `NEXT_PUBLIC_APP_URL`
 - Optional: `DODO_PAYMENTS_RETURN_URL`
 

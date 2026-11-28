@@ -12,12 +12,12 @@ export default async function AdminProductsPage() {
   return (
     <AdminShell>
       <AdminPageHeader
-        eyebrow="ONE-TIME SALES"
-        title="Standalone books"
-        description={`${products.length} books available for individual purchase and permanent library access.`}
+        eyebrow="CATALOG"
+        title="Products"
+        description={`${products.length} products available for individual purchase and permanent library access.`}
         action={
           <Link className="admin-button admin-button-primary" href="/admin/products/new">
-            <Plus size={15} /> Add book
+            <Plus size={15} /> Add product
           </Link>
         }
       />

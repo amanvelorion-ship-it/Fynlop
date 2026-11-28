@@ -8,13 +8,31 @@ export default async function AdminSettingsPage() {
   await requireAdmin();
   const settings = await getStoreSettings();
 
-  const testSecretConfigured = Boolean(process.env.DODO_PAYMENTS_API_KEY && process.env.DODO_PAYMENTS_WEBHOOK_KEY && process.env.DODO_PRODUCT_ID);
-  const liveSecretConfigured = Boolean(process.env.DODO_LIVE_API_KEY && process.env.DODO_LIVE_WEBHOOK_KEY && process.env.DODO_LIVE_PRODUCT_ID);
+  const testProductId = settings.dodo_product_id || process.env.DODO_PRODUCT_ID || "";
+  const liveProductId = settings.dodo_live_product_id || process.env.DODO_LIVE_PRODUCT_ID || "";
+  const testWebhookKey = process.env.DODO_PAYMENTS_WEBHOOK_KEY || process.env.DODO_PAYMENTS_SIGNING_SECRET;
+  const liveWebhookKey = process.env.DODO_LIVE_WEBHOOK_KEY || process.env.DODO_LIVE_SIGNING_SECRET;
+  const testSecretConfigured = Boolean(
+    process.env.DODO_PAYMENTS_API_KEY &&
+    testWebhookKey &&
+    testProductId &&
+    process.env.NEXT_PUBLIC_APP_URL,
+  );
+  const liveSecretConfigured = Boolean(
+    process.env.DODO_LIVE_API_KEY &&
+    liveWebhookKey &&
+    liveProductId &&
+    process.env.NEXT_PUBLIC_APP_URL,
+  );
   return (
     <AdminShell>
-      <AdminPageHeader eyebrow="CONFIGURATION" title="Settings" description="Manage your storefront identity and payment behavior." />
+      <AdminPageHeader eyebrow="CHECKOUT" title="Payments" description="Choose the payment environment used for new customer checkouts." />
       <SettingsForm
-        settings={settings}
+        settings={{
+          ...settings,
+          dodo_product_id: testProductId,
+          dodo_live_product_id: liveProductId,
+        }}
         testSecretConfigured={testSecretConfigured}
         liveSecretConfigured={liveSecretConfigured}
       />

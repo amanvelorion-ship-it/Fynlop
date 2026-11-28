@@ -5,11 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  CreditCard,
   ExternalLink,
   LayoutDashboard,
   LogOut,
   Package,
-  Settings,
   ShoppingCart,
   Users,
 } from "lucide-react";
@@ -17,11 +17,11 @@ import { signOutAdmin } from "../../app/admin/actions";
 
 const links = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/products", label: "Standalone books", icon: Package },
+  { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
+  { href: "/admin/settings", label: "Payments", icon: CreditCard },
 ];
 
 export default function AdminSidebar({ adminEmail }: { adminEmail: string }) {

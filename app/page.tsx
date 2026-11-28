@@ -39,9 +39,9 @@ export default function Home() {
         <div className="section-heading">
           <div>
             <p className="eyebrow"><span className="eyebrow-mark" /> ONE-TIME PURCHASES</p>
-            <h2 id="books-title">Books to <em>keep.</em></h2>
+            <h2 id="books-title">Stories to <em>keep.</em></h2>
           </div>
-          <Link className="text-link" href="/shop">Browse all books <ArrowUpRight aria-hidden="true" size={16} /></Link>
+          <Link className="text-link" href="/shop">Browse all stories <ArrowUpRight aria-hidden="true" size={16} /></Link>
         </div>
         <Suspense fallback={<p className="checkout-help">Loading the books…</p>}>
           <FeaturedProducts />
@@ -55,7 +55,7 @@ export default function Home() {
 
       <section className="page-width genre-band" aria-labelledby="genre-title">
         <div><p className="eyebrow"><span className="eyebrow-mark" /> PICK YOUR PORTAL</p><h2 id="genre-title">Find your <em>universe.</em></h2></div>
-        <div className="genre-links"><Link href="/shop"><span>01</span> Comics <ArrowUpRight size={16} /></Link><Link href="/shop"><span>02</span> Books <ArrowUpRight size={16} /></Link><Link href="/shop"><span>03</span> Comics <ArrowUpRight size={16} /></Link></div>
+        <div className="genre-links"><Link href="/shop?category=Comics"><span>01</span> Comics <ArrowUpRight size={16} /></Link><Link href="/shop?category=Books"><span>02</span> Books <ArrowUpRight size={16} /></Link><Link href="/shop"><span>03</span> Browse all <ArrowUpRight size={16} /></Link></div>
       </section>
 
       <section className="page-width about-band" id="about">

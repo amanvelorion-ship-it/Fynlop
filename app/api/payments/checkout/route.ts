@@ -27,6 +27,14 @@ export async function POST(request: Request) {
     if (productIds.some((id) => owned.has(id))) return Response.json({ error: "Your library already contains one or more selected books." }, { status: 409 });
 
     const mode = settings.payment_mode ?? "test";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (!appUrl) throw new Error("NEXT_PUBLIC_APP_URL is not configured.");
+    const baseUrl = appUrl.replace(/\/$/, "");
+    const paymentClient = dodoClient(mode);
+    const productId = dodoProductId(
+      mode,
+      mode === "live" ? settings.dodo_live_product_id : settings.dodo_product_id,
+    );
     const orderIds = productIds.map(() => randomUUID());
     const selected = products as NonNullable<(typeof products)[number]>[];
     const createdAt = new Date().toISOString();
@@ -38,11 +46,8 @@ export async function POST(request: Request) {
     }));
     await reserveDodoCheckout(orders);
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-    if (!appUrl) throw new Error("NEXT_PUBLIC_APP_URL is not configured.");
-    const baseUrl = appUrl.replace(/\/$/, "");
-    const session = await dodoClient(mode).checkoutSessions.create({
-      product_cart: selected.map((product) => ({ product_id: dodoProductId(mode), quantity: 1, amount: product.discount_price_usd_cents ?? product.price_usd_cents! })),
+    const session = await paymentClient.checkoutSessions.create({
+      product_cart: selected.map((product) => ({ product_id: productId, quantity: 1, amount: product.discount_price_usd_cents ?? product.price_usd_cents! })),
       customer: { email: user.email },
       billing_currency: "USD",
       feature_flags: { allow_currency_selection: false },

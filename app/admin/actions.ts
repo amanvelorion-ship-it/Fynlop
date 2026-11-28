@@ -7,7 +7,6 @@ import { authCookieName, requireAdmin } from "../../lib/auth";
 import {
   getOrderById,
   getProduct,
-  getStoreSettings,
   deleteProduct as removeProduct,
   putProduct,
   saveStoreSettings,
@@ -217,37 +216,29 @@ export async function saveAdminSettings(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin();
-  const siteName = String(formData.get("site_name") ?? "").trim();
-  const tagline = String(formData.get("tagline") ?? "").trim();
-  const supportEmail = String(formData.get("support_email") ?? "").trim();
   const mode = String(formData.get("payment_mode") ?? "");
-  const maintenanceMode = formData.get("maintenance_mode") === "on";
+  const testProductId = String(formData.get("dodo_product_id") ?? "").trim();
+  const liveProductId = String(formData.get("dodo_live_product_id") ?? "").trim();
 
-  if (
-    !siteName ||
-    !tagline ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail) ||
-    !["test", "live"].includes(mode)
-  ) {
-    return { error: "Enter a site name, tagline, valid support email, and payment mode." };
+  if (mode !== "test" && mode !== "live") {
+    return { error: "Choose a valid test or live payment environment." };
+  }
+  if ([testProductId, liveProductId].some((id) => id.length > 128 || /\s/.test(id))) {
+    return { error: "Dodo product IDs must be 128 characters or fewer and cannot contain spaces." };
   }
 
   try {
-    const current = await getStoreSettings();
     await saveStoreSettings({
-      ...current,
-      site_name: siteName,
-      tagline,
-      support_email: supportEmail,
-      payment_mode: mode === "live" ? "live" : "test",
-      maintenance_mode: maintenanceMode,
+      payment_mode: mode,
+      dodo_product_id: testProductId,
+      dodo_live_product_id: liveProductId,
       updated_at: new Date().toISOString(),
     });
   } catch (error) {
     return { error: `Could not save settings: ${awsErrorMessage(error, "DynamoDB request failed.")}` };
   }
   revalidatePath("/admin/settings");
-  return { success: "Settings saved." };
+  return { success: "Payment settings saved." };
 }
 
 export async function refundOrder(orderId: string) {

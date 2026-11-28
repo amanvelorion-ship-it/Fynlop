@@ -54,11 +54,8 @@ export type User = {
 export type AdminSettings = {
   PK: string;
   SK: string;
-  site_name: string;
-  tagline: string;
-  logo_url: string | null;
-  support_email: string;
   payment_mode: "test" | "live";
-  maintenance_mode: boolean;
+  dodo_product_id?: string;
+  dodo_live_product_id?: string;
   updated_at: string;
 };

@@ -197,6 +197,7 @@ export default function ProductForm() {
       </div>
       <div className="admin-setting-panel">
         <h2>Cover and digital edition</h2>
+        <p className="admin-muted">Paid products remain in a customer’s library permanently.</p>
         <div className="admin-form-grid">
           <label className="admin-upload">Cover image (JPG, PNG, WebP · 1600 × 2400 px recommended · max 50 MB)
             <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required />

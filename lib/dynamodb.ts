@@ -304,25 +304,33 @@ export async function getStoreSettings(): Promise<AdminSettings> {
     new GetCommand({ TableName: tableNames.settings, Key: settingsKey }),
   );
   if (result.Item) {
-    const stored = withoutKeys<AdminSettings & { razorpay_mode?: "test" | "live" }>(result.Item);
+    const stored = withoutKeys<{
+      payment_mode?: "test" | "live";
+      razorpay_mode?: "test" | "live";
+      dodo_product_id?: string;
+      dodo_live_product_id?: string;
+      updated_at?: string;
+    }>(result.Item);
     // TODO: remove razorpay_mode fallback after confirming no live records remain
-    const { razorpay_mode, ...currentSettings } = stored;
-    return { ...currentSettings, payment_mode: stored.payment_mode ?? razorpay_mode ?? "test" };
+    return {
+      ...settingsKey,
+      payment_mode: stored.payment_mode ?? stored.razorpay_mode ?? "test",
+      dodo_product_id: stored.dodo_product_id ?? "",
+      dodo_live_product_id: stored.dodo_live_product_id ?? "",
+      updated_at: stored.updated_at ?? new Date(0).toISOString(),
+    };
   }
   return {
-      ...settingsKey,
-      site_name: "FYNLOP",
-      tagline: "Stories Beyond Reality",
-      logo_url: null,
-      support_email: process.env.AWS_SES_FROM_EMAIL || "",
-      payment_mode: "test",
-      maintenance_mode: false,
-      updated_at: new Date(0).toISOString(),
-    };
+    ...settingsKey,
+    payment_mode: "test",
+    dodo_product_id: "",
+    dodo_live_product_id: "",
+    updated_at: new Date(0).toISOString(),
+  };
 }
 
 export async function saveStoreSettings(
-  settings: Omit<AdminSettings, "PK" | "SK">,
+  settings: Pick<AdminSettings, "payment_mode" | "updated_at" | "dodo_product_id" | "dodo_live_product_id">,
 ): Promise<void> {
   await dynamo.send(
     new PutCommand({
