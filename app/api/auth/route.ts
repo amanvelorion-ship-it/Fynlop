@@ -25,6 +25,17 @@ function isCognitoError(error: unknown, name: string): boolean {
 }
 
 function errorResponse(error: unknown) {
+  if (error instanceof Error) {
+    if (error.name === "CodeMismatchException") {
+      return Response.json({ error: "That code doesn’t match. Check the email and try again." }, { status: 400 });
+    }
+    if (error.name === "ExpiredCodeException") {
+      return Response.json({ error: "That code has expired. Request a new code and try again." }, { status: 400 });
+    }
+    if (error.name === "LimitExceededException" || error.name === "TooManyRequestsException") {
+      return Response.json({ error: "Too many attempts. Wait a few minutes before trying again." }, { status: 429 });
+    }
+  }
   const message = error instanceof Error ? error.message : "Authentication failed.";
   return Response.json({ error: message }, { status: 400 });
 }
@@ -46,10 +57,17 @@ export async function POST(request: Request) {
 
     const email = body.email.trim().toLowerCase();
     if (body.action === "confirm") {
-      if (typeof body.code !== "string" || !body.code.trim()) {
-        return Response.json({ error: "Enter the verification code from your email." }, { status: 400 });
+      if (typeof body.code !== "string" || !/^\d{6}$/.test(body.code.trim())) {
+        return Response.json({ error: "Enter the 6-digit verification code from your email." }, { status: 400 });
       }
-      await confirmCognitoSignUp(email, body.code.trim());
+      try {
+        await confirmCognitoSignUp(email, body.code.trim());
+      } catch (error) {
+        if (isCognitoError(error, "NotAuthorizedException")) {
+          return Response.json({ error: "This account may already be verified. Try signing in or request a fresh code." }, { status: 409 });
+        }
+        throw error;
+      }
       return Response.json({ confirmed: true });
     }
 

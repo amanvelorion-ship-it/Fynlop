@@ -69,10 +69,24 @@ export async function fileExists(key: string): Promise<boolean> {
   }
 }
 
-export async function createDownloadUrl(key: string, expiresIn = 300): Promise<string> {
+export async function createDownloadUrl(
+  key: string,
+  expiresIn = 300,
+  fileName = "fynlop-download.pdf",
+): Promise<string> {
+  const safeFileName = fileName
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100) || "fynlop-download";
   return getSignedUrl(
     s3,
-    new GetObjectCommand({ Bucket: s3Bucket, Key: key }),
+    new GetObjectCommand({
+      Bucket: s3Bucket,
+      Key: key,
+      ResponseContentDisposition: `attachment; filename="${safeFileName}.pdf"`,
+      ResponseContentType: "application/pdf",
+    }),
     { expiresIn },
   );
 }

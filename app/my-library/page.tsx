@@ -1,8 +1,34 @@
 "use client";
 
 import { ArrowDownToLine, ArrowRight, BookOpen, LoaderCircle, LogOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Product } from "../../types";
+
+const pendingVerificationKey = "fynlop_pending_verification_email";
+
+function getPendingVerificationEmail(): string | null {
+  try {
+    return window.sessionStorage.getItem(pendingVerificationKey);
+  } catch {
+    return null;
+  }
+}
+
+function rememberPendingVerificationEmail(email: string) {
+  try {
+    window.sessionStorage.setItem(pendingVerificationKey, email.trim().toLowerCase());
+  } catch {
+    // Verification can continue in the current page even when browser storage is unavailable.
+  }
+}
+
+function clearPendingVerificationEmail() {
+  try {
+    window.sessionStorage.removeItem(pendingVerificationKey);
+  } catch {
+    // Ignore storage restrictions; they must not block sign-in or confirmation.
+  }
+}
 
 type Account = { id: string; email: string };
 type AuthResponse = {
@@ -19,7 +45,8 @@ export default function MyLibraryPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmationRequired, setConfirmationRequired] = useState(false);
-  const [confirmationCode, setConfirmationCode] = useState("");
+  const [confirmationDigits, setConfirmationDigits] = useState<string[]>(Array(6).fill(""));
+  const confirmationInputs = useRef<Array<HTMLInputElement | null>>([]);
   const [state, setState] = useState<LibraryState>("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,26 +69,71 @@ export default function MyLibraryPage() {
 
   useEffect(() => {
     let active = true;
+    const pendingEmail = getPendingVerificationEmail();
     fetch("/api/auth")
       .then(async (response) => {
         const payload = (await response.json()) as AuthResponse;
         if (!response.ok) throw new Error(payload.error ?? "Could not check your account.");
         if (!active) return;
         if (payload.user) {
+          clearPendingVerificationEmail();
           setUser(payload.user);
           setEmail(payload.user.email);
           await loadLibrary();
         } else {
+          if (pendingEmail) {
+            setEmail(pendingEmail);
+            setMode("sign-up");
+            setConfirmationRequired(true);
+            setNotice("Welcome back. Enter the verification code we sent to finish creating your account.");
+          }
           setState("ready");
         }
       })
       .catch((reason: unknown) => {
         if (!active) return;
         setError(reason instanceof Error ? reason.message : "Could not check your account.");
+        if (pendingEmail) {
+          setEmail(pendingEmail);
+          setMode("sign-up");
+          setConfirmationRequired(true);
+        }
         setState("ready");
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (confirmationRequired) confirmationInputs.current[0]?.focus();
+  }, [confirmationRequired]);
+
+  function handleConfirmationInput(index: number, value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, 6);
+    if (!digits) {
+      setConfirmationDigits((current) => current.map((digit, i) => i === index ? "" : digit));
+      return;
+    }
+    const next = Array(6).fill("") as string[];
+    if (digits.length > 1) {
+      digits.split("").forEach((digit, i) => { next[i] = digit; });
+    } else {
+      confirmationDigits.forEach((digit, i) => { next[i] = digit; });
+      next[index] = digits;
+    }
+    setConfirmationDigits(next);
+    const firstEmpty = next.findIndex((digit) => !digit);
+    confirmationInputs.current[firstEmpty === -1 ? 5 : firstEmpty]?.focus();
+  }
+
+  function pasteConfirmationCode(event: React.ClipboardEvent<HTMLInputElement>) {
+    const digits = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (!digits) return;
+    event.preventDefault();
+    const next = Array(6).fill("") as string[];
+    digits.split("").forEach((digit, index) => { next[index] = digit; });
+    setConfirmationDigits(next);
+    confirmationInputs.current[Math.min(digits.length, 5)]?.focus();
+  }
 
   async function authenticate(action: "sign-in" | "sign-up"): Promise<AuthResponse> {
     const response = await fetch("/api/auth", {
@@ -103,32 +175,41 @@ export default function MyLibraryPage() {
 
     try {
       if (confirmationRequired) {
+        const code = confirmationDigits.join("");
+        if (!/^\d{6}$/.test(code)) {
+          setError("Enter all 6 digits from your verification email.");
+          setBusy(false);
+          return;
+        }
         const response = await fetch("/api/auth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "confirm", email, code: confirmationCode }),
+          body: JSON.stringify({ action: "confirm", email, code }),
         });
         const confirmation = (await response.json()) as AuthResponse;
         if (!response.ok) throw new Error(confirmation.error ?? "Could not verify your email.");
+        clearPendingVerificationEmail();
         setConfirmationRequired(false);
-        const signedIn = await authenticate("sign-in");
-        if (!signedIn.user) throw new Error(signedIn.error ?? "Email verified, but sign-in did not complete.");
-        setUser(signedIn.user);
-        window.dispatchEvent(new Event("fynlop-auth-change"));
-        await loadLibrary();
-        setNotice("Your email is verified. Welcome to FYNLOP.");
+        setConfirmationDigits(Array(6).fill(""));
+        setMode("sign-in");
+        setPassword("");
+        setNotice("Your email is verified. Sign in to open your library.");
         return;
       }
 
       const result = await authenticate(mode);
       if (result.confirmationRequired) {
+        rememberPendingVerificationEmail(email);
         setConfirmationRequired(true);
+        setConfirmationDigits(Array(6).fill(""));
         setNotice(
           mode === "sign-up"
             ? "Check your inbox for the verification code. If you already started signup, a new code was sent."
             : "This account needs email verification. Enter your code or request a new one below.",
         );
       } else if (result.user) {
+        clearPendingVerificationEmail();
+        setConfirmationRequired(false);
         setUser(result.user);
         setEmail(result.user.email);
         window.dispatchEvent(new Event("fynlop-auth-change"));
@@ -168,6 +249,7 @@ export default function MyLibraryPage() {
     try {
       const response = await fetch("/api/auth", { method: "DELETE" });
       if (!response.ok) throw new Error("Could not sign out.");
+      clearPendingVerificationEmail();
       setUser(null);
       setProducts([]);
       window.dispatchEvent(new Event("fynlop-auth-change"));
@@ -254,17 +336,40 @@ export default function MyLibraryPage() {
                 />
               </div>
               {confirmationRequired ? (
-                <div>
-                  <label className="checkout-label" htmlFor="confirmation-code">Email verification code</label>
-                  <input
-                    className="form-control"
-                    id="confirmation-code"
-                    autoComplete="one-time-code"
-                    required
-                    value={confirmationCode}
-                    onChange={(event) => setConfirmationCode(event.target.value)}
-                  />
-                </div>
+                <fieldset className="verification-code-fieldset">
+                  <legend className="checkout-label">Email verification code</legend>
+                  <div className="verification-code-inputs" role="group" aria-label="6-digit email verification code">
+                    {confirmationDigits.map((digit, index) => (
+                      <input
+                        key={index}
+                        ref={(element) => { confirmationInputs.current[index] = element; }}
+                        className="form-control"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={6}
+                        autoComplete={index === 0 ? "one-time-code" : "off"}
+                        aria-label={`Digit ${index + 1} of 6`}
+                        value={digit}
+                        onChange={(event) => handleConfirmationInput(index, event.target.value)}
+                        onPaste={pasteConfirmationCode}
+                        onKeyDown={(event) => {
+                          if (event.key === "Backspace" && !digit && index > 0) {
+                            confirmationInputs.current[index - 1]?.focus();
+                          } else if (event.key === "ArrowLeft" && index > 0) {
+                            event.preventDefault();
+                            confirmationInputs.current[index - 1]?.focus();
+                          } else if (event.key === "ArrowRight" && index < 5) {
+                            event.preventDefault();
+                            confirmationInputs.current[index + 1]?.focus();
+                          }
+                        }}
+                        required
+                      />
+                    ))}
+                  </div>
+                  <p className="checkout-help">Enter the 6-digit code from your email. You can paste the full code into any box.</p>
+                </fieldset>
               ) : (
                 <div>
                   <label className="checkout-label" htmlFor="account-password">Password</label>
@@ -282,17 +387,31 @@ export default function MyLibraryPage() {
               )}
               {error && <p className="checkout-error" role="alert">{error}</p>}
               {notice && <p className="checkout-success" role="status">{notice}</p>}
-              <button className="button button-gold" type="submit" disabled={busy}>
-                {busy ? "One moment…" : confirmationRequired ? "Verify and sign in" : mode === "sign-in" ? "Sign in" : "Create account"}
+              <button className="button button-gold" type="submit" disabled={busy || (confirmationRequired && confirmationDigits.join("").length !== 6)}>
+                {busy ? "One moment…" : confirmationRequired ? "Verify email" : mode === "sign-in" ? "Sign in" : "Create account"}
                 {busy ? <LoaderCircle className="spin" size={16} /> : <ArrowRight size={16} />}
               </button>
               {confirmationRequired && (
-                <p className="auth-switch">
-                  Didn’t receive the code?{" "}
-                  <button type="button" onClick={resendConfirmationCode} disabled={busy}>
-                    Resend verification code
-                  </button>
-                </p>
+                <>
+                  <p className="auth-switch">
+                    Didn’t receive the code?{" "}
+                    <button type="button" onClick={resendConfirmationCode} disabled={busy}>
+                      Resend verification code
+                    </button>
+                  </p>
+                  <p className="auth-switch">
+                    Already verified?{" "}
+                    <button type="button" onClick={() => {
+                      setConfirmationRequired(false);
+                      setConfirmationDigits(Array(6).fill(""));
+                      setMode("sign-in");
+                      setError("");
+                      setNotice("Sign in with your password to continue.");
+                    }}>
+                      Sign in
+                    </button>
+                  </p>
+                </>
               )}
             </form>
             {!confirmationRequired && (

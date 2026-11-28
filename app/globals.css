@@ -1258,6 +1258,35 @@ select:focus-visible {
   font-weight: 700;
 }
 
+.verification-code-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.verification-code-inputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 360px;
+}
+
+.verification-code-inputs .form-control {
+  height: 52px;
+  padding: 0;
+  border-color: rgba(255, 184, 0, 0.32);
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.verification-code-inputs .form-control:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 184, 0, 0.13);
+}
+
 .library-empty {
   padding: 60px 20px;
   border: 1px solid var(--line);
@@ -1484,6 +1513,8 @@ select:focus-visible {
   .checkout-panel,
   .summary-panel,
   .auth-panel { padding: 21px; }
+  .verification-code-inputs { gap: 7px; }
+  .verification-code-inputs .form-control { height: 48px; font-size: 20px; }
   .summary-panel { grid-row: 1; }
   .library-item { align-items: flex-start; flex-wrap: wrap; }
   .library-item > div:nth-child(2) { flex: 1; min-width: 160px; }

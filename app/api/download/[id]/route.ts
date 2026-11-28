@@ -32,7 +32,7 @@ export async function POST(
     }
 
     return Response.json({
-      signedUrl: await createDownloadUrl(product.file_url, 300),
+      signedUrl: await createDownloadUrl(product.file_url, 300, product.title),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to prepare this download.";

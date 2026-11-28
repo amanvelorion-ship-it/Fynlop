@@ -232,19 +232,37 @@ export async function reserveDodoCheckout(orders: Order[]): Promise<void> {
 export async function cancelPendingReservations(
   userId: string,
   productIds: string[],
+  orderIds: string[] = [],
 ): Promise<void> {
-  if (!productIds.length) return;
+  if (!productIds.length && !orderIds.length) return;
   await dynamo.send(
     new TransactWriteCommand({
-      TransactItems: productIds.map((productId) => ({
-        Delete: {
-          TableName: tableNames.orders,
-          Key: {
-            PK: `USER#${userId}`,
-            SK: `PENDING#${productId}`,
+      TransactItems: [
+        ...productIds.map((productId) => ({
+          Delete: {
+            TableName: tableNames.orders,
+            Key: {
+              PK: `USER#${userId}`,
+              SK: `PENDING#${productId}`,
+            },
           },
-        },
-      })),
+        })),
+        ...orderIds.map((orderId) => ({
+          Update: {
+            TableName: tableNames.orders,
+            Key: orderKey(userId, orderId),
+            UpdateExpression: "SET #status = :failed, payment_id = :checkoutFailed",
+            ConditionExpression: "#status = :created AND payment_id = :pending",
+            ExpressionAttributeNames: { "#status": "status" },
+            ExpressionAttributeValues: {
+              ":failed": "failed",
+              ":created": "created",
+              ":pending": "pending",
+              ":checkoutFailed": "checkout_failed",
+            },
+          },
+        })),
+      ],
     }),
   );
 }
@@ -270,13 +288,17 @@ export async function settleDodoEvent(input: {
             UpdateExpression: "SET #status = :next, payment_id = :paymentId",
             ConditionExpression: input.status === "refunded"
               ? "#status IN (:expectedPaid, :expectedRefunding) AND payment_provider = :provider"
+              : input.status === "paid"
+                ? "(#status = :expected OR (#status = :failed AND payment_id = :checkoutFailed)) AND payment_provider = :provider"
               : "#status = :expected AND payment_provider = :provider",
             ExpressionAttributeNames: { "#status": "status" },
             ExpressionAttributeValues: {
               ":next": input.status,
               ...(input.status === "refunded"
                 ? { ":expectedPaid": "paid", ":expectedRefunding": "refunding" }
-                : { ":expected": "created" }),
+                : input.status === "paid"
+                  ? { ":expected": "created", ":failed": "failed", ":checkoutFailed": "checkout_failed" }
+                  : { ":expected": "created" }),
               ":paymentId": input.paymentId,
               ":provider": "dodo",
             },

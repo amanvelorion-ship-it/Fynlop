@@ -62,7 +62,7 @@ export async function POST(request: Request) {
         expected = orderResults.filter((o): o is Order =>
           o !== null &&
           o.user_id === userId &&
-          o.status === "created" &&
+          (o.status === "created" || (o.status === "failed" && o.payment_id === "checkout_failed")) &&
           o.payment_provider === "dodo",
         );
         const subtotal = expected.reduce((sum, o) => sum + (o.amount ?? 0), 0);

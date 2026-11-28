@@ -40,6 +40,11 @@ export async function POST(request: Request) {
     const paymentClient = dodoClient(mode);
     const orderIds = productIds.map(() => randomUUID());
     const selected = products as NonNullable<(typeof products)[number]>[];
+    // Register catalog items before writing orders so a rejected Dodo product
+    // request cannot leave a customer with a stale Pending order.
+    const dodoProductIds = await Promise.all(
+      selected.map((product) => ensureDodoProductId(product, mode)),
+    );
     const createdAt = new Date().toISOString();
     const orders: Order[] = selected.map((product, index) => ({
       id: orderIds[index], user_id: user.id, product_id: product.id, payment_id: "pending",
@@ -52,11 +57,11 @@ export async function POST(request: Request) {
     let session: Awaited<ReturnType<typeof paymentClient.checkoutSessions.create>>;
     try {
       session = await paymentClient.checkoutSessions.create({
-        product_cart: await Promise.all(selected.map(async (product) => ({
-          product_id: await ensureDodoProductId(product, mode),
+        product_cart: selected.map((product, index) => ({
+          product_id: dodoProductIds[index],
           quantity: 1,
           amount: product.discount_price_usd_cents ?? product.price_usd_cents!,
-        }))),
+        })),
         customer: { email: user.email },
         billing_currency: "USD",
         feature_flags: { allow_currency_selection: false },
@@ -66,7 +71,7 @@ export async function POST(request: Request) {
       });
     } catch (dodoError) {
       try {
-        await cancelPendingReservations(user.id, productIds);
+        await cancelPendingReservations(user.id, productIds, orderIds);
       } catch (cleanupError) {
         console.error("Failed to cancel pending reservations after checkout error:", cleanupError);
       }
@@ -74,7 +79,7 @@ export async function POST(request: Request) {
     }
     if (!session.checkout_url) {
       try {
-        await cancelPendingReservations(user.id, productIds);
+        await cancelPendingReservations(user.id, productIds, orderIds);
       } catch (cleanupError) {
         console.error("Failed to cancel pending reservations after missing checkout URL:", cleanupError);
       }
