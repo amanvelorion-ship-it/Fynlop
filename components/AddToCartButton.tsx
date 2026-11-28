@@ -21,7 +21,7 @@ export default function AddToCartButton({
   }
 
   return (
-    <button className="button button-gold add-button" onClick={handleClick} disabled={disabled}>
+    <button type="button" className="button button-gold add-button" onClick={handleClick} disabled={disabled}>
       {added ? "Added to cart" : "Add to cart"}
       {added ? <Check aria-hidden="true" size={16} /> : <ShoppingBag aria-hidden="true" size={16} />}
     </button>

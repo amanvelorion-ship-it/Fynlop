@@ -23,8 +23,12 @@ export type Product = {
   file_url?: string | null;
   page_images?: string[];
   has_pdf?: boolean;
+  has_pages?: boolean;
+  readable?: boolean;
   page_count?: number;
   deleted_content?: boolean;
+  dodo_product_id?: string;
+  dodo_live_product_id?: string;
 };
 
 export type Order = {

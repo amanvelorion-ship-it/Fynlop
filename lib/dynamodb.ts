@@ -223,10 +223,30 @@ export async function saveOrder(order: Order): Promise<boolean> {
 export async function reserveDodoCheckout(orders: Order[]): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
   await dynamo.send(new TransactWriteCommand({ TransactItems: orders.flatMap((order) => [
-    { Put: { TableName: tableNames.orders, Item: { PK: `USER#${order.user_id}`, SK: `PENDING#${order.product_id}`, order_id: order.id, created_at: order.created_at, expires_at: now + 86400 }, ConditionExpression: "attribute_not_exists(PK) OR expires_at < :now", ExpressionAttributeValues: { ":now": now } } },
+    { Put: { TableName: tableNames.orders, Item: { PK: `USER#${order.user_id}`, SK: `PENDING#${order.product_id}`, order_id: order.id, created_at: order.created_at, expires_at: now + 3600 }, ConditionExpression: "attribute_not_exists(PK) OR expires_at < :now", ExpressionAttributeValues: { ":now": now } } },
     { Put: { TableName: tableNames.orders, Item: { ...order, ...orderKey(order.user_id, order.id) }, ConditionExpression: "attribute_not_exists(PK)" } },
     { Put: { TableName: tableNames.orders, Item: { PK: `ORDER_LOOKUP#${order.id}`, SK: "REF", user_id: order.user_id }, ConditionExpression: "attribute_not_exists(PK)" } },
   ]) }));
+}
+
+export async function cancelPendingReservations(
+  userId: string,
+  productIds: string[],
+): Promise<void> {
+  if (!productIds.length) return;
+  await dynamo.send(
+    new TransactWriteCommand({
+      TransactItems: productIds.map((productId) => ({
+        Delete: {
+          TableName: tableNames.orders,
+          Key: {
+            PK: `USER#${userId}`,
+            SK: `PENDING#${productId}`,
+          },
+        },
+      })),
+    }),
+  );
 }
 
 export async function settleDodoEvent(input: {

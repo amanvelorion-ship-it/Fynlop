@@ -11,6 +11,7 @@ import {
   SignUpCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { cognito, requiredEnvironmentVariable } from "./aws-config";
+import { getUser } from "./dynamodb";
 import type { User } from "../types";
 
 const userPoolId = () => requiredEnvironmentVariable("AWS_COGNITO_USER_POOL_ID");
@@ -117,9 +118,9 @@ export async function listCognitoUsers(): Promise<
 }
 
 export async function setCognitoUserBlocked(userId: string, blocked: boolean): Promise<void> {
-  const user = (await listCognitoUsers()).find((entry) => entry.id === userId);
+  const user = await getUser(userId);
   const username = user?.auth_username;
-  if (!username) throw new Error("The requested Cognito user does not exist.");
+  if (!username) throw new Error("User record not found or missing auth_username.");
 
   if (blocked) {
     await cognito.send(

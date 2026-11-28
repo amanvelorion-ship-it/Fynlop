@@ -1,11 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { getAuthenticatedUser } from "../../../../lib/auth";
-import { getOrdersByUser, getProduct, getStoreSettings, reserveDodoCheckout } from "../../../../lib/dynamodb";
-import { dodoClient, dodoProductId } from "../../../../lib/payments";
+import { cancelPendingReservations, getOrdersByUser, getProduct, getStoreSettings, reserveDodoCheckout } from "../../../../lib/dynamodb";
+import { dodoClient } from "../../../../lib/payments";
+import { ensureDodoProductId } from "../../../../lib/dodo-product-sync";
 import type { Order } from "../../../../types";
 
 export async function POST(request: Request) {
   try {
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    if (!appUrl) {
+      return Response.json(
+        { error: "Store checkout is not configured. Please contact support." },
+        { status: 500 },
+      );
+    }
+    const baseUrl = appUrl.replace(/\/$/, "");
+
     const user = await getAuthenticatedUser();
     if (!user) return Response.json({ error: "Sign in before purchasing a book." }, { status: 401 });
     const body = await request.json() as { productIds?: unknown };
@@ -27,14 +37,7 @@ export async function POST(request: Request) {
     if (productIds.some((id) => owned.has(id))) return Response.json({ error: "Your library already contains one or more selected books." }, { status: 409 });
 
     const mode = settings.payment_mode ?? "test";
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-    if (!appUrl) throw new Error("NEXT_PUBLIC_APP_URL is not configured.");
-    const baseUrl = appUrl.replace(/\/$/, "");
     const paymentClient = dodoClient(mode);
-    const productId = dodoProductId(
-      mode,
-      mode === "live" ? settings.dodo_live_product_id : settings.dodo_product_id,
-    );
     const orderIds = productIds.map(() => randomUUID());
     const selected = products as NonNullable<(typeof products)[number]>[];
     const createdAt = new Date().toISOString();
@@ -46,16 +49,37 @@ export async function POST(request: Request) {
     }));
     await reserveDodoCheckout(orders);
 
-    const session = await paymentClient.checkoutSessions.create({
-      product_cart: selected.map((product) => ({ product_id: productId, quantity: 1, amount: product.discount_price_usd_cents ?? product.price_usd_cents! })),
-      customer: { email: user.email },
-      billing_currency: "USD",
-      feature_flags: { allow_currency_selection: false },
-      return_url: process.env.DODO_PAYMENTS_RETURN_URL || `${baseUrl}/checkout/success`,
-      cancel_url: `${baseUrl}/shop`,
-      metadata: { user_id: user.id, order_ids: JSON.stringify(orderIds), product_ids: JSON.stringify(productIds) },
-    });
-    if (!session.checkout_url) throw new Error("Dodo Payments did not return a hosted checkout URL.");
+    let session: Awaited<ReturnType<typeof paymentClient.checkoutSessions.create>>;
+    try {
+      session = await paymentClient.checkoutSessions.create({
+        product_cart: await Promise.all(selected.map(async (product) => ({
+          product_id: await ensureDodoProductId(product, mode),
+          quantity: 1,
+          amount: product.discount_price_usd_cents ?? product.price_usd_cents!,
+        }))),
+        customer: { email: user.email },
+        billing_currency: "USD",
+        feature_flags: { allow_currency_selection: false },
+        return_url: process.env.DODO_PAYMENTS_RETURN_URL || `${baseUrl}/checkout/success`,
+        cancel_url: `${baseUrl}/shop`,
+        metadata: { user_id: user.id, order_ids: JSON.stringify(orderIds), product_ids: JSON.stringify(productIds) },
+      });
+    } catch (dodoError) {
+      try {
+        await cancelPendingReservations(user.id, productIds);
+      } catch (cleanupError) {
+        console.error("Failed to cancel pending reservations after checkout error:", cleanupError);
+      }
+      throw dodoError;
+    }
+    if (!session.checkout_url) {
+      try {
+        await cancelPendingReservations(user.id, productIds);
+      } catch (cleanupError) {
+        console.error("Failed to cancel pending reservations after missing checkout URL:", cleanupError);
+      }
+      throw new Error("Dodo Payments did not return a hosted checkout URL.");
+    }
     return Response.json({ checkoutUrl: session.checkout_url });
   } catch (error) {
     console.error("Dodo checkout creation failed:", error);

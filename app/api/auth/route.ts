@@ -103,13 +103,12 @@ export async function POST(request: Request) {
     }
 
     const existing = await getUser(user.id);
-    if (!existing) {
-      await saveUser({
-        ...user,
-        created_at: new Date().toISOString(),
-        blocked: false,
-      });
-    }
+    await saveUser({
+      ...existing,
+      ...user,
+      created_at: existing?.created_at ?? new Date().toISOString(),
+      blocked: existing?.blocked ?? false,
+    });
 
     const cookieStore = await cookies();
     cookieStore.set(authCookieName, session.accessToken, {

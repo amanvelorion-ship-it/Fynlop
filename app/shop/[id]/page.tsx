@@ -8,11 +8,21 @@ import AddToCartButton from "../../../components/AddToCartButton";
 import BookPurchaseButton from "../../../components/BookPurchaseButton";
 import { formatUsdCents } from "../../../lib/currency";
 import { getProduct } from "../../../lib/products";
+import { getAuthenticatedUser } from "../../../lib/auth";
+import { getOrdersByUser } from "../../../lib/dynamodb";
 
 async function ProductDetails({ id }: { id: string }) {
   await connection();
   const product = await getProduct(id);
   if (!product) notFound();
+  const user = await getAuthenticatedUser();
+  let alreadyOwned = false;
+  if (user) {
+    const orders = await getOrdersByUser(user.id);
+    alreadyOwned = orders.some(
+      o => o.product_id === product.id && o.status === "paid",
+    );
+  }
 
   return (
     <main className="page-shell page-width">
@@ -33,7 +43,7 @@ async function ProductDetails({ id }: { id: string }) {
           <p>{product.description}</p>
           <div className="detail-facts">
             <span><strong>{product.category}</strong></span>
-            <span><BookOpen size={14} aria-hidden="true" /> <strong>{product.pages}</strong> pages</span>
+            <span><BookOpen size={14} aria-hidden="true" /> <strong>{product.page_count ?? product.pages ?? 0}</strong> pages</span>
           </div>
           <div className="detail-price">
             <strong>{formatUsdCents(product.discount_price_usd_cents ?? product.price_usd_cents ?? -1)}</strong>
@@ -41,10 +51,20 @@ async function ProductDetails({ id }: { id: string }) {
             <span>one-time · yours to keep in My Library</span>
           </div>
           <div className="detail-actions">
-            <BookPurchaseButton productId={product.id} disabled={product.price_usd_cents == null} />
-            <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
+            {alreadyOwned ? (
+              <Link className="button button-gold" href="/my-library">
+                <BookOpen size={16} aria-hidden="true" /> Read in My Library
+              </Link>
+            ) : (
+              <>
+                <BookPurchaseButton productId={product.id} disabled={product.price_usd_cents == null} />
+                <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
+              </>
+            )}
           </div>
-          <p className="checkout-help">{product.price_usd_cents == null ? "This legacy listing needs an administrator to set its USD catalog price before it can be purchased." : "Your library access appears after payment is verified. Download and save your own copy after purchase."}</p>
+          {alreadyOwned
+            ? <p className="checkout-help">You already own this book. Find it in your library.</p>
+            : <p className="checkout-help">{product.price_usd_cents == null ? "This legacy listing needs an administrator to set its USD catalog price before it can be purchased." : "Your library access appears after payment is verified. Download and save your own copy after purchase."}</p>}
         </div>
       </section>
       {product.preview_images?.length ? (
