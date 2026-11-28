@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     const headers = { "webhook-id": eventId, "webhook-signature": signature, "webhook-timestamp": timestamp };
     let event: DodoEvent | undefined;
     let verifiedMode: "test" | "live" | undefined;
+    const verificationFailures: string[] = [];
     const modes = [settings.payment_mode, settings.payment_mode === "live" ? "test" : "live"] as const;
     for (const mode of modes) {
       try {
@@ -24,9 +25,14 @@ export async function POST(request: Request) {
         event = client.webhooks.unwrap(rawBody, { headers }) as unknown as DodoEvent;
         verifiedMode = mode;
         break;
-      } catch { /* Try the other configured mode's signing secret. */ }
+      } catch (error) {
+        verificationFailures.push(`${mode}: ${error instanceof Error ? error.message : "verification failed"}`);
+      }
     }
-    if (!event || !verifiedMode) return Response.json({ error: "Invalid webhook signature." }, { status: 401 });
+    if (!event || !verifiedMode) {
+      console.error("Dodo webhook signature verification failed:", { eventId, verificationFailures });
+      return Response.json({ error: "Invalid webhook signature." }, { status: 401 });
+    }
     if (verifiedMode === "test" && settings.payment_mode === "live") {
       // Process valid in-flight test events during a mode switch instead of dropping a paid order.
       console.warn("Verified a test-mode Dodo webhook while the store is in live mode.");
@@ -44,10 +50,14 @@ export async function POST(request: Request) {
       try { orderIds = JSON.parse(String(metadata?.order_ids ?? "[]")) as string[]; } catch { /* rejected below */ }
       try { productIds = JSON.parse(String(metadata?.product_ids ?? "[]")) as string[]; } catch { /* rejected below */ }
       if (!userId || !orderIds.length || orderIds.length !== productIds.length || !orderIds.every((id) => typeof id === "string") || !productIds.every((id) => typeof id === "string")) {
+        console.error("Dodo payment webhook has incomplete order metadata:", { eventId, paymentId, eventType: event.type });
         return Response.json({ error: "Payment metadata is incomplete." }, { status: 400 });
       }
       if (event.type === "payment.succeeded") {
-        if (data.currency !== "USD" || !Number.isSafeInteger(data.total_amount)) return Response.json({ error: "Payment amount or currency is invalid." }, { status: 400 });
+        if (data.currency !== "USD" || !Number.isSafeInteger(data.total_amount)) {
+          console.error("Dodo payment webhook has an invalid amount or currency:", { eventId, paymentId, currency: data.currency, totalAmount: data.total_amount });
+          return Response.json({ error: "Payment amount or currency is invalid." }, { status: 400 });
+        }
         const orderResults = await Promise.all(orderIds.map(id => getOrderById(id)));
         expected = orderResults.filter((o): o is Order =>
           o !== null &&
@@ -57,6 +67,7 @@ export async function POST(request: Request) {
         );
         const subtotal = expected.reduce((sum, o) => sum + (o.amount ?? 0), 0);
         if (expected.length !== orderIds.length || expected.some((order, index) => order.product_id !== productIds[index]) || (data.total_amount as number) < subtotal) {
+          console.error("Dodo payment does not match its Fynlop order:", { eventId, paymentId, expectedOrders: orderIds.length, foundOrders: expected.length, currency: data.currency, totalAmount: data.total_amount, expectedSubtotal: subtotal });
           return Response.json({ error: "Payment does not match the pending order." }, { status: 400 });
         }
       }
@@ -109,6 +120,6 @@ export async function POST(request: Request) {
     return Response.json({ received: true });
   } catch (error) {
     console.error("Dodo webhook verification or processing failed:", error);
-    return Response.json({ error: "Webhook signature or event processing failed." }, { status: 401 });
+    return Response.json({ error: "Webhook event processing failed." }, { status: 500 });
   }
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, BookOpen, ShoppingBag } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 import { connection } from "next/server";
 import AddToCartButton from "../../../components/AddToCartButton";
 import BookPurchaseButton from "../../../components/BookPurchaseButton";
@@ -32,15 +33,24 @@ async function ProductDetails({ id }: { id: string }) {
           className="detail-cover"
           role="img"
           aria-label={`${product.title} cover`}
-          style={{ backgroundImage: `url("${product.cover_image_url}")` }}
         >
+          <Image
+            src={product.cover_image_url}
+            alt=""
+            fill
+            sizes="(max-width: 700px) 100vw, 40vw"
+            style={{ objectFit: "contain" }}
+            unoptimized
+          />
           <span className="detail-cover-mark">{product.title}</span>
         </div>
         <div className="detail-copy">
           <p className="eyebrow"><span className="eyebrow-mark" /> STANDALONE EDITION · ONE-TIME PURCHASE</p>
           <h1>{product.title}</h1>
           <p className="detail-byline">By {product.author}</p>
-          <p>{product.description}</p>
+          <div className="detail-description">
+            <ReactMarkdown>{product.description}</ReactMarkdown>
+          </div>
           <div className="detail-facts">
             <span><strong>{product.category}</strong></span>
             <span><BookOpen size={14} aria-hidden="true" /> <strong>{product.page_count ?? product.pages ?? 0}</strong> pages</span>
@@ -77,9 +87,15 @@ async function ProductDetails({ id }: { id: string }) {
                 <Image
                   src={image}
                   alt={`${product.title} preview ${index + 1}`}
-                  fill
+                  width={900}
+                  height={600}
                   sizes="(max-width: 700px) 100vw, 33vw"
-                  style={{ objectFit: "contain" }}
+                  style={{
+                    width: "100%",
+                    height: "auto",
+                    display: "block",
+                    borderRadius: "4px",
+                  }}
                   unoptimized
                 />
               </div>

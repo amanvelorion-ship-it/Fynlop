@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 import type { CSSProperties } from "react";
 import type { Product } from "../types";
 import AddToCartButton from "./AddToCartButton";
@@ -36,7 +37,9 @@ export default function ProductCard({ product }: { product: Product }) {
         <Link href={`/shop/${product.id}`} className="product-title">
           {product.title}
         </Link>
-        <p className="product-description">{product.description}</p>
+        <div className="product-description product-card-description">
+          <ReactMarkdown>{product.description}</ReactMarkdown>
+        </div>
         <div className="product-card-bottom">
           <div className="product-price">
             <strong>{formatUsdCents(product.discount_price_usd_cents ?? product.price_usd_cents ?? -1)}</strong>
