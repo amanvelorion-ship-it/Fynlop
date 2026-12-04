@@ -28,7 +28,7 @@ export type Product = {
   readable?: boolean;
   page_count?: number;
   deleted_content?: boolean;
-  dodo_product_id?: string;
+  dodo_test_product_id?: string;
   dodo_live_product_id?: string;
 };
 
@@ -40,9 +40,9 @@ export type Order = {
   amount: number;
   status: "created" | "paid" | "failed" | "refunding" | "refunded";
   payment_provider?: "dodo";
-  payment_mode?: "test" | "live";
   currency?: "USD" | "INR";
   checkout_session_id?: string;
+  checkout_url?: string;
   product_title?: string;
   product_cover_image_url?: string;
   created_at: string;
@@ -54,13 +54,4 @@ export type User = {
   created_at: string;
   blocked?: boolean;
   auth_username?: string;
-};
-
-export type AdminSettings = {
-  PK: string;
-  SK: string;
-  payment_mode: "test" | "live";
-  dodo_product_id?: string;
-  dodo_live_product_id?: string;
-  updated_at: string;
 };

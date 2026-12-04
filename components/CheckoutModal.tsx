@@ -11,10 +11,13 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readCart, subscribeToCart, writeCart } from "../lib/cart";
 import type { Product } from "../types";
+import CheckoutInProgressNotice from "./CheckoutInProgressNotice";
 
 type AuthResponse = { user?: { email: string } | null; error?: string };
 type CheckoutOrderResponse = {
   checkoutUrl?: string;
+  redirectUrl?: string;
+  productId?: string;
   error?: string;
 };
 
@@ -40,6 +43,7 @@ export default function CheckoutModal({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [existingCheckout, setExistingCheckout] = useState<{ checkoutUrl?: string } | null>(null);
   const [success, setSuccess] = useState(false);
 
   const closeModal = useCallback(() => {
@@ -152,6 +156,7 @@ export default function CheckoutModal({
     }
     setBusy(true);
     setError("");
+    setExistingCheckout(null);
 
     try {
       const orderResponse = await fetch("/api/payments/checkout", {
@@ -162,6 +167,15 @@ export default function CheckoutModal({
         }),
       });
       const order = (await orderResponse.json()) as CheckoutOrderResponse;
+      if (order.redirectUrl) {
+        window.location.assign(order.redirectUrl);
+        return;
+      }
+      if (orderResponse.status === 409 && order.productId) {
+        setExistingCheckout({ checkoutUrl: order.checkoutUrl });
+        setBusy(false);
+        return;
+      }
       if (!orderResponse.ok || !order.checkoutUrl) {
         throw new Error(order.error ?? "Could not start your payment.");
       }
@@ -287,6 +301,11 @@ export default function CheckoutModal({
                 <p className="checkout-error" role="alert">
                   {error}
                 </p>
+              )}
+              {existingCheckout && (
+                <CheckoutInProgressNotice
+                  checkoutUrl={existingCheckout.checkoutUrl}
+                />
               )}
             </>
           )}

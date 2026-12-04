@@ -631,7 +631,7 @@ select:focus-visible {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: var(--surface);
+  background: #0a0a0a;
 }
 
 .standalone-detail-note {
@@ -1180,6 +1180,24 @@ select:focus-visible {
   font-size: 10px;
   line-height: 1.6;
 }
+
+.checkout-session-notice {
+  margin-top: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  border-radius: 4px;
+  background: rgba(23, 19, 33, 0.92);
+  color: #e8dfc7;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.checkout-session-notice > p { margin: 0; }
+.checkout-session-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.checkout-session-actions .button { min-height: 38px; padding: 0 12px; font-size: 10px; }
+.checkout-session-message { color: #d7c8f2; }
 
 .checkout-success {
   margin-top: 14px;

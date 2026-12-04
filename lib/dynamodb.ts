@@ -7,12 +7,10 @@ import {
   QueryCommand,
   ScanCommand,
   TransactWriteCommand,
-  type TransactWriteCommandInput,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { dynamo, tableNames } from "./aws-config";
 import type {
-  AdminSettings,
   Order,
   Product,
   User,
@@ -24,7 +22,6 @@ const orderKey = (userId: string, id: string) => ({
   PK: `USER#${userId}`,
   SK: `ORDER#${id}`,
 });
-const settingsKey = { PK: "SETTINGS", SK: "STORE" };
 
 function withoutKeys<T>(item: Record<string, unknown>): T {
   const value = { ...item };
@@ -223,10 +220,45 @@ export async function saveOrder(order: Order): Promise<boolean> {
 export async function reserveDodoCheckout(orders: Order[]): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
   await dynamo.send(new TransactWriteCommand({ TransactItems: orders.flatMap((order) => [
-    { Put: { TableName: tableNames.orders, Item: { PK: `USER#${order.user_id}`, SK: `PENDING#${order.product_id}`, order_id: order.id, created_at: order.created_at, expires_at: now + 3600 }, ConditionExpression: "attribute_not_exists(PK) OR expires_at < :now", ExpressionAttributeValues: { ":now": now } } },
+    { Put: { TableName: tableNames.orders, Item: { PK: `USER#${order.user_id}`, SK: `PENDING#${order.product_id}`, order_id: order.id, created_at: order.created_at, expires_at: now + 1800 }, ConditionExpression: "attribute_not_exists(PK) OR expires_at < :now", ExpressionAttributeValues: { ":now": now } } },
     { Put: { TableName: tableNames.orders, Item: { ...order, ...orderKey(order.user_id, order.id) }, ConditionExpression: "attribute_not_exists(PK)" } },
     { Put: { TableName: tableNames.orders, Item: { PK: `ORDER_LOOKUP#${order.id}`, SK: "REF", user_id: order.user_id }, ConditionExpression: "attribute_not_exists(PK)" } },
   ]) }));
+}
+
+export async function recordDodoCheckoutSession(
+  orders: Order[],
+  sessionId: string,
+  checkoutUrl: string,
+): Promise<void> {
+  const expiresAt = Math.floor(Date.now() / 1000) + 1800;
+  await dynamo.send(new TransactWriteCommand({
+    TransactItems: orders.flatMap((order) => [
+      { Update: {
+        TableName: tableNames.orders,
+        Key: orderKey(order.user_id, order.id),
+        UpdateExpression: "SET checkout_session_id = :sessionId, checkout_url = :checkoutUrl",
+        ConditionExpression: "#status = :created AND payment_id = :pending",
+        ExpressionAttributeNames: { "#status": "status" },
+        ExpressionAttributeValues: {
+          ":sessionId": sessionId,
+          ":checkoutUrl": checkoutUrl,
+          ":created": "created",
+          ":pending": "pending",
+        },
+      } },
+      { Update: {
+        TableName: tableNames.orders,
+        Key: { PK: `USER#${order.user_id}`, SK: `PENDING#${order.product_id}` },
+        UpdateExpression: "SET expires_at = :expiresAt",
+        ConditionExpression: "order_id = :orderId",
+        ExpressionAttributeValues: {
+          ":expiresAt": expiresAt,
+          ":orderId": order.id,
+        },
+      } },
+    ]),
+  }));
 }
 
 export async function cancelPendingReservations(
@@ -251,7 +283,7 @@ export async function cancelPendingReservations(
           Update: {
             TableName: tableNames.orders,
             Key: orderKey(userId, orderId),
-            UpdateExpression: "SET #status = :failed, payment_id = :checkoutFailed",
+            UpdateExpression: "SET #status = :failed, payment_id = :checkoutFailed REMOVE checkout_session_id, checkout_url",
             ConditionExpression: "#status = :created AND payment_id = :pending",
             ExpressionAttributeNames: { "#status": "status" },
             ExpressionAttributeValues: {
@@ -277,43 +309,82 @@ export async function settleDodoEvent(input: {
   status: "paid" | "failed" | "refunded";
 }): Promise<boolean> {
   const eventKey = { PK: `DODO_EVENT#${input.eventId}`, SK: "EVENT" };
+  async function clearMatchingReservations() {
+    if (input.status === "refunded" || !input.productIds) return;
+    await Promise.all(input.orderIds.map(async (orderId, index) => {
+      const productId = input.productIds?.[index];
+      if (!productId) return;
+      try {
+        await dynamo.send(new DeleteCommand({
+          TableName: tableNames.orders,
+          Key: { PK: `USER#${input.userId}`, SK: `PENDING#${productId}` },
+          ConditionExpression: "order_id = :orderId",
+          ExpressionAttributeValues: { ":orderId": orderId },
+        }));
+      } catch (error) {
+        if (error instanceof Error && error.name === "ConditionalCheckFailedException") return;
+        throw error;
+      }
+    }));
+  }
+
   try {
     await dynamo.send(new TransactWriteCommand({
       TransactItems: [
         { Put: { TableName: tableNames.settings, Item: { ...eventKey, event_type: input.eventType, created_at: new Date().toISOString() }, ConditionExpression: "attribute_not_exists(PK)" } },
-        ...input.orderIds.flatMap((id, index) => {
-          const writes: NonNullable<TransactWriteCommandInput["TransactItems"]> = [{ Update: {
+        ...input.orderIds.map((id) => ({ Update: {
             TableName: tableNames.orders,
             Key: orderKey(input.userId, id),
-            UpdateExpression: "SET #status = :next, payment_id = :paymentId",
+            UpdateExpression: "SET #status = :next, payment_id = :paymentId REMOVE checkout_session_id, checkout_url",
             ConditionExpression: input.status === "refunded"
               ? "#status IN (:expectedPaid, :expectedRefunding) AND payment_provider = :provider"
               : input.status === "paid"
                 ? "(#status = :expected OR (#status = :failed AND payment_id = :checkoutFailed)) AND payment_provider = :provider"
-              : "#status = :expected AND payment_provider = :provider",
+              : "(#status = :expected OR (#status = :failed AND payment_id = :checkoutFailed)) AND payment_provider = :provider",
             ExpressionAttributeNames: { "#status": "status" },
             ExpressionAttributeValues: {
               ":next": input.status,
               ...(input.status === "refunded"
                 ? { ":expectedPaid": "paid", ":expectedRefunding": "refunding" }
-                : input.status === "paid"
-                  ? { ":expected": "created", ":failed": "failed", ":checkoutFailed": "checkout_failed" }
-                  : { ":expected": "created" }),
+                : { ":expected": "created", ":failed": "failed", ":checkoutFailed": "checkout_failed" }),
               ":paymentId": input.paymentId,
               ":provider": "dodo",
             },
-          } }];
-          const productId = input.productIds?.[index];
-          if (productId && input.status !== "refunded") writes.push({ Delete: { TableName: tableNames.orders, Key: { PK: `USER#${input.userId}`, SK: `PENDING#${productId}` } } });
-          return writes;
-        }),
+          } })),
       ],
     }));
+    await clearMatchingReservations();
     return true;
   } catch (error) {
     if (error instanceof Error && error.name === "TransactionCanceledException") {
       const result = await dynamo.send(new GetCommand({ TableName: tableNames.settings, Key: eventKey, ConsistentRead: true }));
-      if (result.Item) return false;
+      if (result.Item) {
+        await clearMatchingReservations();
+        return false;
+      }
+      const currentOrders = await Promise.all(input.orderIds.map((id) => getOrderById(id)));
+      const alreadySettled = currentOrders.every((order) =>
+        order !== null &&
+        order.user_id === input.userId &&
+        order.payment_provider === "dodo" &&
+        order.status === input.status &&
+        order.payment_id === input.paymentId,
+      );
+      if (alreadySettled) {
+        try {
+          await dynamo.send(new PutCommand({
+            TableName: tableNames.settings,
+            Item: { ...eventKey, event_type: input.eventType, created_at: new Date().toISOString() },
+            ConditionExpression: "attribute_not_exists(PK)",
+          }));
+        } catch (recordError) {
+          if (!(recordError instanceof Error && recordError.name === "ConditionalCheckFailedException")) {
+            throw recordError;
+          }
+        }
+        await clearMatchingReservations();
+        return false;
+      }
     }
     throw error;
   }
@@ -339,47 +410,6 @@ export async function updateOrderStatus(
     }),
   );
   return result.Attributes ? withoutKeys<Order>(result.Attributes) : order;
-}
-
-export async function getStoreSettings(): Promise<AdminSettings> {
-  const result = await dynamo.send(
-    new GetCommand({ TableName: tableNames.settings, Key: settingsKey }),
-  );
-  if (result.Item) {
-    const stored = withoutKeys<{
-      payment_mode?: "test" | "live";
-      razorpay_mode?: "test" | "live";
-      dodo_product_id?: string;
-      dodo_live_product_id?: string;
-      updated_at?: string;
-    }>(result.Item);
-    // TODO: remove razorpay_mode fallback after confirming no live records remain
-    return {
-      ...settingsKey,
-      payment_mode: stored.payment_mode ?? stored.razorpay_mode ?? "test",
-      dodo_product_id: stored.dodo_product_id ?? "",
-      dodo_live_product_id: stored.dodo_live_product_id ?? "",
-      updated_at: stored.updated_at ?? new Date(0).toISOString(),
-    };
-  }
-  return {
-    ...settingsKey,
-    payment_mode: "test",
-    dodo_product_id: "",
-    dodo_live_product_id: "",
-    updated_at: new Date(0).toISOString(),
-  };
-}
-
-export async function saveStoreSettings(
-  settings: Pick<AdminSettings, "payment_mode" | "updated_at" | "dodo_product_id" | "dodo_live_product_id">,
-): Promise<void> {
-  await dynamo.send(
-    new PutCommand({
-      TableName: tableNames.settings,
-      Item: { ...settings, ...settingsKey },
-    }),
-  );
 }
 
 export async function getUser(id: string): Promise<User | null> {

@@ -13,26 +13,32 @@ PDFs stay in private S3 storage. Downloads use short lived signed URLs only afte
 
 Admins can add an optional free-text book category or genre to products. API routes use DynamoDB-backed per-IP limits: 100 general requests, 10 authentication requests and 20 purchase requests per 15-minute window. Welcome and purchase emails are sent through SES; Cognito sends the matching OTP verification template.
 
-### Local and Preview testing
+### Vercel environments
 
-Use `.env.example` as the variable-name template for `.env.local`. Set up separate test AWS resources (including a test S3 bucket and DynamoDB tables) and use test-only credentials; do not point local tests at production data.
+Configure environment variables in **Vercel → Project Settings → Environment Variables**; Vercel does not use a committed `.env.production` file. Keep all credentials server-only and scope production values to the Production environment. Vercel sets `NODE_ENV=production` for production deployments.
 
-For Vercel testing, configure the same required AWS and Cognito variables under **Settings → Environment Variables → Preview**, using isolated test resources and credentials. Preview deployments do not inherit Production variables. Set `NEXT_PUBLIC_APP_URL` to the Preview deployment's public URL and use Dodo test-mode values (`DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, and `DODO_PRODUCT_ID`) only if testing checkout. Redeploy after changing variables. Keep the live Dodo variables unset in Preview.
+For the production AWS backend, configure `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_COGNITO_USER_POOL_ID`, `AWS_COGNITO_CLIENT_ID`, `AWS_S3_BUCKET`, `AWS_SES_FROM_EMAIL`, `ADMIN_EMAIL`, `DYNAMODB_PRODUCTS_TABLE`, `DYNAMODB_ORDERS_TABLE`, `DYNAMODB_USERS_TABLE`, and `DYNAMODB_SETTINGS_TABLE`. These are the variable names used by this app; the four DynamoDB tables cannot be replaced with a single `DYNAMODB_TABLE_NAME`.
+
+Preview deployments do not inherit Production variables. Configure them separately and set `DODO_PAYMENTS_ENVIRONMENT=test` with Dodo test credentials to run sandbox checkouts.
 
 ## Dodo Payments setup
 
-Create one reusable USD Dodo digital product in each Dodo environment and enable its **pay what you want** setting. Dodo only honors the checkout line item `amount` override for products with that setting enabled. The app supplies the selected catalog amount in cents. Checkout sessions are created server side; purchases are only granted when the raw webhook passes Dodo SDK signature verification.
+The app selects Dodo's test or live API using server-side deployment configuration. It creates a USD digital product for each catalog item on first checkout and saves separate test/live product IDs to DynamoDB. Dodo honors the checkout line item `amount` override only when the product has **pay what you want** enabled. Checkout sessions are created server side; purchases are granted only after webhook signature verification.
 
-Configure these server-only variables. API keys and webhook signing secrets belong in `.env.local` and Vercel Environment Variables. Product IDs can be entered in Admin → Payments or supplied through environment variables:
+Set `DODO_PAYMENTS_ENVIRONMENT` to `test` or `live` in the deployment environment. It defaults to `test`; selecting `live` is rejected outside a production deployment. Configure the matching credentials in Vercel (or a local, ignored `.env.local`):
 
-- Test: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` (or `DODO_PAYMENTS_SIGNING_SECRET`), `DODO_PRODUCT_ID`
-- Live: `DODO_LIVE_API_KEY`, `DODO_LIVE_WEBHOOK_KEY` (or `DODO_LIVE_SIGNING_SECRET`), `DODO_LIVE_PRODUCT_ID`
-- Required: `NEXT_PUBLIC_APP_URL`
-- Optional: `DODO_PAYMENTS_RETURN_URL`
+- `DODO_PAYMENTS_TEST_API_KEY` and `DODO_PAYMENTS_TEST_WEBHOOK_SECRET` — Dodo test credentials
+- `DODO_PAYMENTS_LIVE_API_KEY` and `DODO_PAYMENTS_LIVE_WEBHOOK_SECRET` — Dodo live credentials
+- `NEXT_PUBLIC_APP_URL` — production app URL, for example `https://app.fynlop.com`
+- `DODO_PAYMENTS_RETURN_URL` — optional checkout return URL
 
-Choose test or live mode in Admin → Settings. Add `POST https://<your-domain>/api/payments/webhook` to both Dodo webhook configurations and subscribe to `payment.succeeded`, `payment.failed`, and `refund.succeeded`. The webhook endpoint verifies both configured signing secrets and stores each processed event idempotently.
+For local development or preview deployments, use Dodo's **test-mode** webhook URL and signing secret. For the live deployment, configure `POST https://app.fynlop.com/api/webhooks/dodo` with the live signing secret and subscribe to `payment.succeeded`, `payment.failed`, `payment.cancelled`, `checkout.expired`, and `refund.succeeded` where available. Each processed event is signature-verified and stored idempotently.
 
-Dodo account approval, test/live API keys, product IDs and webhook endpoint configuration must be completed in the Dodo dashboard. Dodo checkout may show a customer’s local payment currency depending on account-level provider settings; the FYNLOP catalog remains USD and the checkout is requested as USD with currency selection disabled.
+Checkout sessions are saved with their hosted URL and checked against Dodo before retrying. Customers can resume an open session; unpaid sessions with no payment status are released locally after 30 minutes. The installed Dodo SDK does not expose a hosted-session cancellation endpoint, so the app does not pretend to cancel an active Dodo checkout.
+
+Use separate staging AWS resources for test deployments (DynamoDB tables, Cognito pool, and S3 bucket). Test webhooks update orders and grant library access in the configured AWS account, so sharing production AWS resources would mix test purchases with live customer data. Live credentials may also use the existing `DODO_PAYMENTS_API_KEY` and `DODO_WEBHOOK_SECRET` names for compatibility, but the explicit `*_LIVE_*` variables are preferred.
+
+Dodo account approval, live API key, webhook secret, and webhook endpoint configuration must be completed in the Dodo dashboard. Dodo checkout may show a customer’s local payment currency depending on account-level provider settings; the FYNLOP catalog remains USD and the checkout is requested as USD with currency selection disabled.
 
 Legacy Razorpay orders are preserved as read-only records.
 

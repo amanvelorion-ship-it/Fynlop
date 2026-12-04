@@ -9,7 +9,6 @@ import {
   getProduct,
   deleteProduct as removeProduct,
   putProduct,
-  saveStoreSettings,
   updateOrderStatus,
 } from "../../lib/dynamodb";
 import { setCognitoUserBlocked, signInWithCognito, getUserFromAccessToken } from "../../lib/cognito";
@@ -26,7 +25,6 @@ import { parseUsdCents } from "../../lib/currency";
 import type { Product, ProductCategory } from "../../types";
 
 export type AdminLoginState = { error?: string };
-export type AdminActionState = AdminLoginState & { success?: string };
 
 function awsErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -211,36 +209,6 @@ export async function setUserBlocked(userId: string, blocked: boolean) {
   return { success: blocked ? "User blocked." : "User unblocked." };
 }
 
-export async function saveAdminSettings(
-  _previousState: AdminActionState,
-  formData: FormData,
-): Promise<AdminActionState> {
-  await requireAdmin();
-  const mode = String(formData.get("payment_mode") ?? "");
-  const testProductId = String(formData.get("dodo_product_id") ?? "").trim();
-  const liveProductId = String(formData.get("dodo_live_product_id") ?? "").trim();
-
-  if (mode !== "test" && mode !== "live") {
-    return { error: "Choose a valid test or live payment environment." };
-  }
-  if ([testProductId, liveProductId].some((id) => id.length > 128 || /\s/.test(id))) {
-    return { error: "Dodo product IDs must be 128 characters or fewer and cannot contain spaces." };
-  }
-
-  try {
-    await saveStoreSettings({
-      payment_mode: mode,
-      dodo_product_id: testProductId,
-      dodo_live_product_id: liveProductId,
-      updated_at: new Date().toISOString(),
-    });
-  } catch (error) {
-    return { error: `Could not save settings: ${awsErrorMessage(error, "DynamoDB request failed.")}` };
-  }
-  revalidatePath("/admin/settings");
-  return { success: "Payment settings saved." };
-}
-
 export async function refundOrder(orderId: string) {
   await requireAdmin();
   const order = await getOrderById(orderId);
@@ -260,7 +228,7 @@ export async function refundOrder(orderId: string) {
     return { error: "This order used a legacy payment provider and cannot be refunded here. Contact support." };
   }
   try {
-    await dodoClient(order.payment_mode ?? "test").refunds.create({ payment_id: order.payment_id });
+    await dodoClient().refunds.create({ payment_id: order.payment_id });
   } catch (refundError) {
     try {
       await updateOrderStatus(claimedOrder, "paid", "refunding");

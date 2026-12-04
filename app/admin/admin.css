@@ -1017,14 +1017,14 @@ body:has(.admin-login-page) .site-footer {
 .admin-sidebar-link.active { border-color: rgba(168,85,247,.22); background: rgba(109,0,255,.15); color: #f5f5f7; }
 .book-page-sorter { display: grid; grid-template-columns: repeat(auto-fill,minmax(115px,1fr)); gap: 10px; }
 .book-page-sorter > div { min-width: 0; padding: 8px; display: grid; grid-template-columns: auto 1fr; gap: 6px; align-items: center; border: 1px solid rgba(168,85,247,.22); background: rgba(8,7,13,.55); cursor: grab; }
-.book-page-sorter img { width: 54px; height: 72px; grid-row: span 3; object-fit: cover; background: #fff; }
+.book-page-sorter img { width: 54px; height: 72px; grid-row: span 3; object-fit: contain; background: #0a0a0a; }
 .book-page-sorter strong { color: #ffd21a; font-size: 9px; }
 .book-page-sorter span { overflow: hidden; color: #a9a5b5; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .book-page-sorter button { padding: 5px 7px; border: 1px solid rgba(168,85,247,.22); background: transparent; color: #e7d9ff; cursor: pointer; font-size: 8px; }
 .book-page-sorter button:hover { border-color: #a855f7; }
 .preview-page-sorter { grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap: 12px; }
 .preview-page-sorter > .preview-image-card { grid-template-columns: 1fr; align-content: start; gap: 8px; }
-.preview-page-sorter .preview-image-card img { width: 100%; height: auto; max-height: 360px; grid-row: auto; object-fit: contain; background: transparent; }
-.preview-page-sorter .preview-image-card > span { white-space: normal; overflow-wrap: anywhere; }
+.preview-page-sorter .preview-image-card img { width: 100%; height: 250px; max-height: none; grid-row: auto; object-fit: contain; background: #0a0a0a; }
+.preview-page-sorter .preview-image-card > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-order-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .preview-order-actions button:disabled { opacity: .45; cursor: not-allowed; }

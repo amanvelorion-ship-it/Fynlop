@@ -92,7 +92,7 @@ async function ProductDetails({ id }: { id: string }) {
                   alt={`${product.title} preview ${index + 1}`}
                   fill
                   sizes="300px"
-                  style={{ objectFit: "cover" }}
+                  style={{ objectFit: "contain" }}
                   unoptimized
                 />
               </div>

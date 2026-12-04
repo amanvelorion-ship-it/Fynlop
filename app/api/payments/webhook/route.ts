@@ -1,6 +1,6 @@
 import DodoPayments from "dodopayments";
-import { getOrderById, getStoreSettings, getUser, settleDodoEvent } from "../../../../lib/dynamodb";
-import { dodoWebhookKey } from "../../../../lib/payments";
+import { getOrderById, getUser, settleDodoEvent } from "../../../../lib/dynamodb";
+import { dodoEnvironment, dodoWebhookKey } from "../../../../lib/payments";
 import { sendPurchaseFailureEmail, sendPurchaseSuccessEmail } from "../../../../lib/ses";
 import { enforceApiRateLimit } from "../../../../lib/rate-limit";
 import type { Order } from "../../../../types";
@@ -8,7 +8,7 @@ import type { Order } from "../../../../types";
 type DodoEvent = { type?: string; data?: Record<string, unknown> };
 
 export async function POST(request: Request) {
-  const rateLimitResponse = await enforceApiRateLimit(request, "purchase");
+  const rateLimitResponse = await enforceApiRateLimit(request, "general");
   if (rateLimitResponse) return rateLimitResponse;
   const eventId = request.headers.get("webhook-id");
   const signature = request.headers.get("webhook-signature");
@@ -16,32 +16,68 @@ export async function POST(request: Request) {
   if (!eventId || !signature || !timestamp) return Response.json({ error: "Missing webhook signature headers." }, { status: 400 });
   const rawBody = await request.text();
   try {
-    const settings = await getStoreSettings();
     const headers = { "webhook-id": eventId, "webhook-signature": signature, "webhook-timestamp": timestamp };
-    let event: DodoEvent | undefined;
-    let verifiedMode: "test" | "live" | undefined;
-    const verificationFailures: string[] = [];
-    const modes = [settings.payment_mode, settings.payment_mode === "live" ? "test" : "live"] as const;
-    for (const mode of modes) {
-      try {
-        const client = new DodoPayments({ webhookKey: dodoWebhookKey(mode), environment: mode === "live" ? "live_mode" : "test_mode" });
-        event = client.webhooks.unwrap(rawBody, { headers }) as unknown as DodoEvent;
-        verifiedMode = mode;
-        break;
-      } catch (error) {
-        verificationFailures.push(`${mode}: ${error instanceof Error ? error.message : "verification failed"}`);
-      }
-    }
-    if (!event || !verifiedMode) {
-      console.error("Dodo webhook signature verification failed:", { eventId, verificationFailures });
+    const client = new DodoPayments({
+      webhookKey: dodoWebhookKey(),
+      environment: dodoEnvironment(),
+    });
+    let event: DodoEvent;
+    try {
+      event = client.webhooks.unwrap(rawBody, { headers }) as unknown as DodoEvent;
+    } catch (error) {
+      console.error("Dodo webhook signature verification failed:", {
+        eventId,
+        error: error instanceof Error ? error.message : "verification failed",
+      });
       return Response.json({ error: "Invalid webhook signature." }, { status: 401 });
     }
-    if (verifiedMode === "test" && settings.payment_mode === "live") {
-      // Process valid in-flight test events during a mode switch instead of dropping a paid order.
-      console.warn("Verified a test-mode Dodo webhook while the store is in live mode.");
-    }
+    console.info("Dodo webhook received:", { eventId, eventType: event.type });
     const data = event.data ?? {};
     const paymentId = typeof data.payment_id === "string" ? data.payment_id : "";
+
+    if (event.type === "payment.cancelled" || event.type === "checkout.expired") {
+      const metadata = data.metadata as Record<string, unknown> | undefined;
+      const userId = typeof metadata?.user_id === "string" ? metadata.user_id : "";
+      let orderIds: string[] = [];
+      let productIds: string[] = [];
+      try { orderIds = JSON.parse(String(metadata?.order_ids ?? "[]")) as string[]; } catch { /* rejected below */ }
+      try { productIds = JSON.parse(String(metadata?.product_ids ?? "[]")) as string[]; } catch { /* rejected below */ }
+      if (
+        !userId ||
+        !orderIds.length ||
+        orderIds.length !== productIds.length ||
+        !orderIds.every((id) => typeof id === "string") ||
+        !productIds.every((id) => typeof id === "string")
+      ) {
+        console.error("Dodo checkout termination event has incomplete metadata:", { eventId, eventType: event.type });
+        return Response.json({ received: true, ignored: true });
+      }
+      const currentOrders = await Promise.all(orderIds.map((id) => getOrderById(id)));
+      const expected = currentOrders.filter((order): order is Order =>
+        order !== null &&
+        order.user_id === userId &&
+        order.payment_provider === "dodo" &&
+        (order.status === "created" || (order.status === "failed" && order.payment_id === "checkout_failed")),
+      );
+      if (
+        expected.length !== orderIds.length ||
+        expected.some((order, index) => order.product_id !== productIds[index])
+      ) {
+        console.warn("Dodo checkout termination event did not match pending orders:", { eventId, eventType: event.type });
+        return Response.json({ received: true, ignored: true });
+      }
+      await settleDodoEvent({
+        eventId,
+        eventType: event.type,
+        userId,
+        orderIds,
+        productIds,
+        paymentId: "checkout_failed",
+        status: "failed",
+      });
+      return Response.json({ received: true });
+    }
+
     if (!paymentId) return Response.json({ received: true, ignored: true });
 
     if (event.type === "payment.succeeded" || event.type === "payment.failed") {

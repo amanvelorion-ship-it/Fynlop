@@ -1,22 +1,18 @@
 import "server-only";
 
-// Dodo API keys must have Products: Create/Read/Write scope enabled in
-// both test and live dashboards before per-book products can be created.
-import { dodoClient } from "./payments";
+// The live Dodo API key must have Products: Create/Read/Write scope enabled.
+import { dodoClient, dodoEnvironment } from "./payments";
 import { putProduct } from "./dynamodb";
-import type { PaymentMode } from "./payments";
 import type { Product } from "../types";
 
-export async function ensureDodoProductId(
-  product: Product,
-  mode: PaymentMode,
-): Promise<string> {
-  const existingId = mode === "live"
-    ? product.dodo_live_product_id
-    : product.dodo_product_id;
+export async function ensureDodoProductId(product: Product): Promise<string> {
+  const productIdField = dodoEnvironment() === "test_mode"
+    ? "dodo_test_product_id"
+    : "dodo_live_product_id";
+  const existingId = product[productIdField];
   if (existingId?.trim()) return existingId.trim();
 
-  const paymentClient = dodoClient(mode);
+  const paymentClient = dodoClient();
   const amount = product.discount_price_usd_cents ?? product.price_usd_cents;
   if (!Number.isSafeInteger(amount) || (amount ?? 0) <= 0) {
     throw new Error("The book does not have a valid USD price.");
@@ -44,20 +40,16 @@ export async function ensureDodoProductId(
       : undefined;
     const message = error instanceof Error ? error.message : "Unknown Dodo API error.";
     if (status === 401) {
-      throw new Error(`Dodo Payments rejected the ${mode} API key (401). Check that the deployed ${mode} key is valid and matches the selected payment mode.`);
+      throw new Error("Dodo Payments rejected the live API key (401). Check the production key configured in Vercel.");
     }
     if (status === 403) {
-      throw new Error(`Dodo Payments denied product creation for the ${mode} key (403). Confirm that this key has Products write access in the ${mode} account.`);
+      throw new Error("Dodo Payments denied product creation (403). Confirm that the live key has Products write access.");
     }
     throw new Error(`Dodo product creation failed${status ? ` (${status})` : ""}: ${message}`);
   }
 
   try {
-    await putProduct(
-      mode === "live"
-        ? { ...product, dodo_live_product_id: dodoProductId }
-        : { ...product, dodo_product_id: dodoProductId },
-    );
+    await putProduct({ ...product, [productIdField]: dodoProductId });
   } catch (error) {
     console.error("Dodo product was created, but its ID could not be saved to DynamoDB:", error);
     throw new Error("Dodo created the product, but Fynlop could not save its ID. Check the products table write permissions.");

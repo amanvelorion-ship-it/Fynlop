@@ -1,26 +1,53 @@
 import "server-only";
 import DodoPayments from "dodopayments";
 
-export type PaymentMode = "test" | "live";
+type DodoMode = "test" | "live";
 
-export function dodoClient(mode: PaymentMode) {
-  const bearerToken = mode === "live"
-    ? process.env.DODO_LIVE_API_KEY
-    : process.env.DODO_PAYMENTS_API_KEY;
+function getDodoMode(): DodoMode {
+  const configuredMode = process.env.DODO_PAYMENTS_ENVIRONMENT?.trim().toLowerCase() || "test";
+  if (configuredMode !== "test" && configuredMode !== "live") {
+    throw new Error('DODO_PAYMENTS_ENVIRONMENT must be either "test" or "live".');
+  }
+  if (
+    configuredMode === "live" &&
+    (process.env.NODE_ENV !== "production" ||
+      (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production"))
+  ) {
+    throw new Error("Live Dodo Payments are available only in production deployments.");
+  }
+  return configuredMode;
+}
+
+function getCredential(mode: DodoMode, kind: "api" | "webhook"): string | undefined {
+  if (mode === "test") {
+    return kind === "api"
+      ? process.env.DODO_PAYMENTS_TEST_API_KEY
+      : process.env.DODO_PAYMENTS_TEST_WEBHOOK_SECRET;
+  }
+
+  if (kind === "api") {
+    return process.env.DODO_PAYMENTS_LIVE_API_KEY || process.env.DODO_PAYMENTS_API_KEY;
+  }
+  return process.env.DODO_PAYMENTS_LIVE_WEBHOOK_SECRET || process.env.DODO_WEBHOOK_SECRET;
+}
+
+export function dodoEnvironment(): "test_mode" | "live_mode" {
+  return getDodoMode() === "test" ? "test_mode" : "live_mode";
+}
+
+export function dodoClient() {
+  const mode = getDodoMode();
+  const bearerToken = getCredential(mode, "api");
   if (!bearerToken) throw new Error(`Dodo Payments ${mode} API key is not configured.`);
-  return new DodoPayments({ bearerToken, environment: mode === "live" ? "live_mode" : "test_mode" });
+  return new DodoPayments({
+    bearerToken,
+    environment: mode === "test" ? "test_mode" : "live_mode",
+  });
 }
 
-export function dodoProductId(mode: PaymentMode, configuredId?: string) {
-  const id = configuredId?.trim() || (mode === "live" ? process.env.DODO_LIVE_PRODUCT_ID : process.env.DODO_PRODUCT_ID);
-  if (!id) throw new Error(`Dodo Payments ${mode} product ID is not configured.`);
-  return id;
-}
-
-export function dodoWebhookKey(mode: PaymentMode) {
-  const key = mode === "live"
-    ? process.env.DODO_LIVE_WEBHOOK_KEY || process.env.DODO_LIVE_SIGNING_SECRET
-    : process.env.DODO_PAYMENTS_WEBHOOK_KEY || process.env.DODO_PAYMENTS_SIGNING_SECRET;
-  if (!key) throw new Error(`Dodo Payments ${mode} webhook key is not configured.`);
+export function dodoWebhookKey() {
+  const mode = getDodoMode();
+  const key = getCredential(mode, "webhook");
+  if (!key) throw new Error(`Dodo Payments ${mode} webhook secret is not configured.`);
   return key;
 }
