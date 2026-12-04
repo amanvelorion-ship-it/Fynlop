@@ -29,7 +29,8 @@ export default function ShopCatalog({
         !query ||
         product.title.toLowerCase().includes(query) ||
         product.description.toLowerCase().includes(query) ||
-        product.author.toLowerCase().includes(query),
+        product.author.toLowerCase().includes(query) ||
+        product.book_category?.toLowerCase().includes(query),
       )
       .sort((a, b) => {
         if (sortOrder === "price-low") return (a.discount_price_usd_cents ?? a.price_usd_cents ?? 0) - (b.discount_price_usd_cents ?? b.price_usd_cents ?? 0);

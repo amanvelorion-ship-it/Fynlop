@@ -8,6 +8,7 @@ import { connection } from "next/server";
 import AddToCartButton from "../../../components/AddToCartButton";
 import BookPurchaseButton from "../../../components/BookPurchaseButton";
 import { formatUsdCents } from "../../../lib/currency";
+import { getProductPageCount } from "../../../lib/product-page-count";
 import { getProduct } from "../../../lib/products";
 import { getAuthenticatedUser } from "../../../lib/auth";
 import { getOrdersByUser } from "../../../lib/dynamodb";
@@ -16,6 +17,7 @@ async function ProductDetails({ id }: { id: string }) {
   await connection();
   const product = await getProduct(id);
   if (!product) notFound();
+  const pageCount = getProductPageCount(product);
   const user = await getAuthenticatedUser();
   let alreadyOwned = false;
   if (user) {
@@ -53,7 +55,8 @@ async function ProductDetails({ id }: { id: string }) {
           </div>
           <div className="detail-facts">
             <span><strong>{product.category}</strong></span>
-            <span><BookOpen size={14} aria-hidden="true" /> <strong>{product.page_count ?? product.pages ?? 0}</strong> pages</span>
+            {product.book_category && <span className="book-category-tag">{product.book_category}</span>}
+            <span><BookOpen size={14} aria-hidden="true" /> {pageCount > 0 ? <><strong>{pageCount}</strong> pages</> : <strong>Page count unavailable</strong>}</span>
           </div>
           <div className="detail-price">
             <strong>{formatUsdCents(product.discount_price_usd_cents ?? product.price_usd_cents ?? -1)}</strong>
@@ -81,21 +84,15 @@ async function ProductDetails({ id }: { id: string }) {
         <section className="preview-section">
           <p className="eyebrow"><span className="eyebrow-mark" /> A FIRST LOOK</p>
           <h2 className="section-heading-title">Preview pages</h2>
-          <div className="preview-grid">
+          <div className="preview-grid" role="region" aria-label="Preview pages">
             {product.preview_images.map((image, index) => (
               <div className="product-preview-image" key={image}>
                 <Image
                   src={image}
                   alt={`${product.title} preview ${index + 1}`}
-                  width={900}
-                  height={600}
-                  sizes="(max-width: 700px) 100vw, 33vw"
-                  style={{
-                    width: "100%",
-                    height: "auto",
-                    display: "block",
-                    borderRadius: "4px",
-                  }}
+                  fill
+                  sizes="300px"
+                  style={{ objectFit: "cover" }}
                   unoptimized
                 />
               </div>

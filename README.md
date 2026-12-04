@@ -6,10 +6,12 @@ A digital comics and books storefront built with Next.js 16, TypeScript, AWS Dyn
 
 1. Install dependencies with `npm install`.
 2. Configure `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_COGNITO_USER_POOL_ID`, `AWS_COGNITO_CLIENT_ID`, `AWS_S3_BUCKET`, `AWS_SES_FROM_EMAIL`, `ADMIN_EMAIL`, and the four `DYNAMODB_*_TABLE` values in `.env.local`.
-3. Run `node scripts/setup-aws.js` to create or reuse the DynamoDB tables, S3 bucket and Cognito resources. The script configures Cognito verification codes to use the branded FYNLOP SES template. Verify the SES sender before testing sign-up; if it wasn't verified yet, rerun setup after verification.
+3. Run `node scripts/setup-aws.js` to create or reuse the DynamoDB tables, enable TTL cleanup for API rate-limit records, configure the S3 bucket and Cognito resources. The script configures Cognito verification codes to use the branded FYNLOP SES template. Verify the SES sender before testing sign-up; if it wasn't verified yet, rerun setup after verification.
 4. Start with `npm run dev`. Register the `ADMIN_EMAIL` address at `/my-library`, verify the emailed code, then sign in at `/admin`.
 
-PDFs stay in private S3 storage. Downloads use short lived signed URLs only after account purchase verification. The in-app reader uses a separate short lived inline URL and stores reading progress in the existing DynamoDB users table.
+PDFs stay in private S3 storage. Downloads use short lived signed URLs only after account purchase verification. The in-app reader uses a separate short lived inline URL and stores reading progress in the existing DynamoDB users table. Storefront page totals use the uploaded ordered-image count when available and otherwise fall back to the saved page total for the PDF edition.
+
+Admins can add an optional free-text book category or genre to products. API routes use DynamoDB-backed per-IP limits: 100 general requests, 10 authentication requests and 20 purchase requests per 15-minute window. Welcome and purchase emails are sent through SES; Cognito sends the matching OTP verification template.
 
 ### Local and Preview testing
 

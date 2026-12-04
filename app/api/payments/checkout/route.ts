@@ -3,9 +3,12 @@ import { getAuthenticatedUser } from "../../../../lib/auth";
 import { cancelPendingReservations, getOrdersByUser, getProduct, getStoreSettings, reserveDodoCheckout } from "../../../../lib/dynamodb";
 import { dodoClient } from "../../../../lib/payments";
 import { ensureDodoProductId } from "../../../../lib/dodo-product-sync";
+import { enforceApiRateLimit } from "../../../../lib/rate-limit";
 import type { Order } from "../../../../types";
 
 export async function POST(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "purchase");
+  if (rateLimitResponse) return rateLimitResponse;
   try {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL;
     if (!appUrl) {

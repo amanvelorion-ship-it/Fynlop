@@ -77,8 +77,8 @@ export async function updateProduct(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const category = String(formData.get("category") ?? "");
+  const bookCategory = String(formData.get("book_category") ?? "").trim();
   const priceUsdCents = parseUsdCents(String(formData.get("price_usd") ?? ""));
-  const discountPriceUsdCents = String(formData.get("discount_price_usd") ?? "").trim() ? parseUsdCents(String(formData.get("discount_price_usd"))) : undefined;
   const author = String(formData.get("author") ?? "").trim();
   const pages = Number(formData.get("pages"));
 
@@ -87,10 +87,10 @@ export async function updateProduct(formData: FormData) {
     !title ||
     !description ||
     !["Comics", "Books"].includes(category) ||
+    bookCategory.length > 60 ||
     priceUsdCents === null ||
-    (discountPriceUsdCents !== undefined && (discountPriceUsdCents === null || discountPriceUsdCents >= priceUsdCents)) ||
     !Number.isInteger(pages) ||
-    pages < 0
+    pages < 1
   ) {
     return { error: "Check the product details and try again." };
   }
@@ -103,8 +103,8 @@ export async function updateProduct(formData: FormData) {
       title,
       description,
       category: category as ProductCategory,
+      book_category: bookCategory || undefined,
       price_usd_cents: priceUsdCents,
-      discount_price_usd_cents: discountPriceUsdCents ?? undefined,
       published: product.published !== false,
       author,
       pages,
@@ -287,8 +287,8 @@ export async function createProduct(
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const category = String(formData.get("category") ?? "");
+  const bookCategory = String(formData.get("book_category") ?? "").trim();
   const priceUsdCents = parseUsdCents(String(formData.get("price_usd") ?? ""));
-  const discountPriceUsdCents = String(formData.get("discount_price_usd") ?? "").trim() ? parseUsdCents(String(formData.get("discount_price_usd"))) : undefined;
   const author = String(formData.get("author") ?? "").trim();
   const pages = Number(formData.get("pages"));
   const featured = formData.get("featured") === "on";
@@ -306,8 +306,8 @@ export async function createProduct(
     description.length > 5000 ||
     !author ||
     !["Comics", "Books"].includes(category) ||
+    bookCategory.length > 60 ||
     priceUsdCents === null ||
-    (discountPriceUsdCents !== undefined && (discountPriceUsdCents === null || discountPriceUsdCents >= priceUsdCents)) ||
     !Number.isInteger(pages) ||
     pages < 1 ||
     !new RegExp(`^covers/${productId}/cover\\.(jpg|png|webp)$`).test(coverKey) ||
@@ -364,8 +364,8 @@ export async function createProduct(
       title,
       description,
       category: category as ProductCategory,
+      book_category: bookCategory || undefined,
       price_usd_cents: priceUsdCents,
-      discount_price_usd_cents: discountPriceUsdCents ?? undefined,
       author,
       pages: pageKeys.length || pages,
       featured,

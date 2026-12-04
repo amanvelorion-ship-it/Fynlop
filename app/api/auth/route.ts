@@ -8,6 +8,8 @@ import {
 } from "../../../lib/cognito";
 import { authCookieName, getAuthenticatedUser } from "../../../lib/auth";
 import { getUser, saveUser } from "../../../lib/dynamodb";
+import { sendWelcomeEmail } from "../../../lib/ses";
+import { enforceApiRateLimit } from "../../../lib/rate-limit";
 
 type AuthBody = {
   action?: unknown;
@@ -40,7 +42,9 @@ function errorResponse(error: unknown) {
   return Response.json({ error: message }, { status: 400 });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "auth");
+  if (rateLimitResponse) return rateLimitResponse;
   try {
     return Response.json({ user: await getAuthenticatedUser() });
   } catch (error) {
@@ -49,6 +53,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "auth");
+  if (rateLimitResponse) return rateLimitResponse;
   try {
     const body: AuthBody = await request.json();
     if (!isEmail(body.email)) {
@@ -67,6 +73,11 @@ export async function POST(request: Request) {
           return Response.json({ error: "This account may already be verified. Try signing in or request a fresh code." }, { status: 409 });
         }
         throw error;
+      }
+      try {
+        await sendWelcomeEmail(email);
+      } catch (error) {
+        console.error("Could not send welcome email:", error);
       }
       return Response.json({ confirmed: true });
     }
@@ -128,6 +139,14 @@ export async function POST(request: Request) {
       blocked: existing?.blocked ?? false,
     });
 
+    if (body.action === "sign-up") {
+      try {
+        await sendWelcomeEmail(user.email);
+      } catch (error) {
+        console.error("Could not send welcome email:", error);
+      }
+    }
+
     const cookieStore = await cookies();
     cookieStore.set(authCookieName, session.accessToken, {
       httpOnly: true,
@@ -142,7 +161,9 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "auth");
+  if (rateLimitResponse) return rateLimitResponse;
   const cookieStore = await cookies();
   cookieStore.delete(authCookieName);
   return Response.json({ signedOut: true });

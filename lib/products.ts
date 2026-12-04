@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getProduct as getStoredProduct, getProducts as getStoredProducts } from "./dynamodb";
+import { getProductPageCount } from "./product-page-count";
 import type { Product } from "../types";
 
 function withoutPrivateFile(product: Product): Product {
@@ -11,7 +12,8 @@ function withoutPrivateFile(product: Product): Product {
   publicProduct.has_pdf = Boolean(product.file_url);
   publicProduct.has_pages = Boolean(product.page_images?.length);
   publicProduct.readable = Boolean(product.file_url || product.page_images?.length);
-  publicProduct.page_count = product.page_images?.length ?? product.pages;
+  publicProduct.pages = getProductPageCount(product);
+  publicProduct.page_count = publicProduct.pages;
   delete publicProduct.file_url;
   delete publicProduct.page_images;
   return publicProduct;

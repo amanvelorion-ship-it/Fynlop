@@ -2,6 +2,7 @@ import { getAuthenticatedUser } from "../../../../lib/auth";
 import { getProduct } from "../../../../lib/dynamodb";
 import { createProductId, isValidProductId } from "../../../../lib/product-id";
 import { createUploadUrl, deleteFiles } from "../../../../lib/s3";
+import { enforceApiRateLimit } from "../../../../lib/rate-limit";
 
 type UploadFile = { size: number; type: string };
 
@@ -40,6 +41,8 @@ async function authorizeAdmin(): Promise<Response | null> {
 }
 
 export async function POST(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "general");
+  if (rateLimitResponse) return rateLimitResponse;
   const authorizationError = await authorizeAdmin();
   if (authorizationError) return authorizationError;
 
@@ -136,6 +139,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "general");
+  if (rateLimitResponse) return rateLimitResponse;
   const authorizationError = await authorizeAdmin();
   if (authorizationError) return authorizationError;
 

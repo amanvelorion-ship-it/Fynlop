@@ -1,12 +1,15 @@
 import DodoPayments from "dodopayments";
 import { getOrderById, getStoreSettings, getUser, settleDodoEvent } from "../../../../lib/dynamodb";
 import { dodoWebhookKey } from "../../../../lib/payments";
-import { sendOrderConfirmation } from "../../../../lib/ses";
+import { sendPurchaseFailureEmail, sendPurchaseSuccessEmail } from "../../../../lib/ses";
+import { enforceApiRateLimit } from "../../../../lib/rate-limit";
 import type { Order } from "../../../../types";
 
 type DodoEvent = { type?: string; data?: Record<string, unknown> };
 
 export async function POST(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "purchase");
+  if (rateLimitResponse) return rateLimitResponse;
   const eventId = request.headers.get("webhook-id");
   const signature = request.headers.get("webhook-signature");
   const timestamp = request.headers.get("webhook-timestamp");
@@ -70,6 +73,14 @@ export async function POST(request: Request) {
           console.error("Dodo payment does not match its Fynlop order:", { eventId, paymentId, expectedOrders: orderIds.length, foundOrders: expected.length, currency: data.currency, totalAmount: data.total_amount, expectedSubtotal: subtotal });
           return Response.json({ error: "Payment does not match the pending order." }, { status: 400 });
         }
+      } else {
+        const orderResults = await Promise.all(orderIds.map((id) => getOrderById(id)));
+        expected = orderResults.filter((order): order is Order =>
+          order !== null &&
+          order.user_id === userId &&
+          (order.status === "created" || (order.status === "failed" && order.payment_id === "checkout_failed")) &&
+          order.payment_provider === "dodo",
+        );
       }
       const settled = await settleDodoEvent({ eventId, eventType: event.type, userId, orderIds, productIds, paymentId, status: event.type === "payment.succeeded" ? "paid" : "failed" });
       if (!settled) {
@@ -77,14 +88,23 @@ export async function POST(request: Request) {
       }
       if (settled && event.type === "payment.succeeded") {
         const userRecord = await getUser(userId);
-        if (userRecord?.email) {
-          const productTitles = expected.map(
-            (o, i) => o.product_title || productIds[i],
-          );
+        if (userRecord?.email && expected.length) {
           try {
-            await sendOrderConfirmation(userRecord.email, productTitles);
+            await sendPurchaseSuccessEmail(userRecord.email, expected);
           } catch (error) {
-            console.error("Could not send order confirmation email:", error);
+            console.error("Could not send purchase confirmation email:", error);
+          }
+        }
+      } else if (settled && event.type === "payment.failed") {
+        const userRecord = await getUser(userId);
+        if (userRecord?.email && expected.length) {
+          const reason = [data.failure_message, data.failure_reason, data.error_message]
+            .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+            ?? "The payment could not be completed. Please check your payment details and try again.";
+          try {
+            await sendPurchaseFailureEmail(userRecord.email, expected, reason);
+          } catch (error) {
+            console.error("Could not send purchase failure email:", error);
           }
         }
       }

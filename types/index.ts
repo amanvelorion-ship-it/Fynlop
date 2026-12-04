@@ -12,6 +12,7 @@ export type Product = {
   discount_price_usd_cents?: number;
   price_inr?: number;
   category: ProductCategory;
+  book_category?: string;
   author: string;
   pages: number;
   popularity: number;

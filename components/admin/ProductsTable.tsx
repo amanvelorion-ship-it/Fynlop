@@ -146,10 +146,10 @@ export default function ProductsTable({ products }: { products: Product[] }) {
                 <label className="wide">Title<input className="admin-input" name="title" defaultValue={editing.title} required maxLength={100} /></label>
                 <label className="wide">Description<textarea className="admin-textarea" name="description" defaultValue={editing.description} required maxLength={5000} /></label>
                 <label>Category<select className="admin-select" name="category" defaultValue={editing.category}>{categories.map((item) => <option key={item}>{item}</option>)}</select></label>
+                <label>Book category / genre<input className="admin-input" name="book_category" defaultValue={editing.book_category ?? ""} maxLength={60} placeholder="Fantasy, Biography, Cookbook…" /></label>
                 <label>Author<input className="admin-input" name="author" defaultValue={editing.author} /></label>
                 <label>Price (USD)<input className="admin-input" name="price_usd" type="number" min="0.01" step="0.01" defaultValue={editing.price_usd_cents == null ? "" : (editing.price_usd_cents / 100).toFixed(2)} required /></label>
-                <label>Discounted price<input className="admin-input" name="discount_price_usd" type="number" min="0.01" step="0.01" defaultValue={editing.discount_price_usd_cents == null ? "" : (editing.discount_price_usd_cents / 100).toFixed(2)} /></label>
-                <label>Pages<input className="admin-input" name="pages" type="number" min="0" step="1" defaultValue={editing.pages} required /></label>
+                <label>Pages<input className="admin-input" name="pages" type="number" min="1" step="1" defaultValue={editing.pages > 0 ? editing.pages : ""} required /></label>
               </div>
               <div className="admin-modal-footer">
                 <button className="admin-button" type="button" onClick={() => setEditing(null)}>Cancel</button>

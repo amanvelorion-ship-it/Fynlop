@@ -2,11 +2,14 @@ import { getAuthenticatedUser } from "../../../../lib/auth";
 import { getOrdersByUser, getUser } from "../../../../lib/dynamodb";
 import { getProduct } from "../../../../lib/dynamodb";
 import { createDownloadUrl, fileExists } from "../../../../lib/s3";
+import { enforceApiRateLimit } from "../../../../lib/rate-limit";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "general");
+  if (rateLimitResponse) return rateLimitResponse;
   try {
     const user = await getAuthenticatedUser();
     if (!user) {

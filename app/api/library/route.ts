@@ -1,8 +1,11 @@
 import { getAuthenticatedUser } from "../../../lib/auth";
 import { getOrdersByUser } from "../../../lib/dynamodb";
 import { getProducts } from "../../../lib/products";
+import { enforceApiRateLimit } from "../../../lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const rateLimitResponse = await enforceApiRateLimit(request, "general");
+  if (rateLimitResponse) return rateLimitResponse;
   try {
     const user = await getAuthenticatedUser();
     if (!user) {

@@ -8,6 +8,7 @@ import type { CSSProperties } from "react";
 import type { Product } from "../types";
 import AddToCartButton from "./AddToCartButton";
 import { formatUsdCents } from "../lib/currency";
+import { getProductPageCount } from "../lib/product-page-count";
 
 export default function ProductCard({
   product,
@@ -16,6 +17,7 @@ export default function ProductCard({
   product: Product;
   owned?: boolean;
 }) {
+  const pageCount = getProductPageCount(product);
   return (
     <motion.article
       className="product-card"
@@ -32,13 +34,13 @@ export default function ProductCard({
         }
         aria-label={`View ${product.title}`}
       >
-        <span className="category-badge">{product.category}</span>
+        <span className="category-badge">{product.book_category || product.category}</span>
         <span className="cover-view">View story <ArrowUpRight aria-hidden="true" size={16} /></span>
       </Link>
       <div className="product-info">
         <div className="product-meta">
           <span>{product.author}</span>
-          <span>{product.pages} pages</span>
+          <span>{pageCount > 0 ? `${pageCount} pages` : "Page count unavailable"}</span>
         </div>
         <Link href={`/shop/${product.id}`} className="product-title">
           {product.title}

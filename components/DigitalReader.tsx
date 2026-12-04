@@ -116,7 +116,15 @@ export default function DigitalReader({ productId }: { productId: string }) {
   }, [move]);
 
   if (busy) return <div className="reader-state"><LoaderCircle className="spin" /> Preparing your book…</div>;
-  if (error || !payload) return <div className="reader-state reader-error"><p>{error || "This book is unavailable."}</p><a href="/my-library">Return to your library</a></div>;
+  if (error || !payload) {
+    const readUnavailable = error.startsWith("Read not available.");
+    return <div className="reader-state reader-error">
+      {readUnavailable
+        ? <><h1>Read not available</h1><p>{error.slice("Read not available. ".length)}</p></>
+        : <p>{error || "This book is unavailable."}</p>}
+      <a href="/my-library">Return to your library</a>
+    </div>;
+  }
 
   return <main className="reader-shell" ref={shell}>
     <header className="reader-topbar"><a href="/my-library" className="reader-back"><ArrowLeft size={17} /> Library</a><div><span className="reader-kicker">NOW READING</span><strong>{payload.title}</strong></div><button type="button" className="reader-icon" aria-label="Toggle full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : shell.current?.requestFullscreen())}><Expand size={17} /></button></header>

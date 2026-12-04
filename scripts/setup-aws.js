@@ -5,7 +5,9 @@ require("@next/env").loadEnvConfig(process.cwd());
 const {
   CreateTableCommand,
   DescribeTableCommand,
+  DescribeTimeToLiveCommand,
   DynamoDBClient,
+  UpdateTimeToLiveCommand,
   waitUntilTableExists,
 } = require("@aws-sdk/client-dynamodb");
 const {
@@ -44,19 +46,25 @@ const ses = new SESClient({ region });
 
 const verificationEmailTemplate = `<!doctype html>
 <html lang="en">
-  <body style="margin:0;padding:40px 16px;background-color:#0a0a0a;color:#f0ede6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-    <div style="max-width:560px;margin:0 auto;padding:40px;background-color:#141414;">
-      <div style="text-align:center;padding-bottom:32px;">
-        <img src="https://res.cloudinary.com/fkvleidf/image/upload/f_auto/q_auto/fynlop-logo.png" alt="FYNLOP" width="140" style="display:inline-block;width:140px;height:auto;" />
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>@media only screen and (max-width:600px) { .otp-card { padding:24px 18px !important; } }</style>
+  </head>
+  <body style="margin:0;padding:0;background-color:#08070d;color:#f5f5f7;font-family:Inter,Arial,sans-serif;">
+    <div style="width:100%;padding:32px 12px;background-color:#08070d;">
+    <div class="otp-card" style="max-width:560px;margin:0 auto;padding:36px 32px;background-color:#171321;border:1px solid rgba(168,85,247,0.28);">
+      <div style="text-align:center;padding-bottom:28px;">
+        <a href="https://www.fynlop.com" style="display:inline-block;text-decoration:none;"><img src="https://www.fynlop.com/fynlop-logo.png" alt="FYNLOP" width="145" style="display:block;width:145px;max-width:100%;height:auto;border:0;" /></a>
       </div>
-      <p style="margin:0 0 8px;color:#c9a84c;font-size:11px;letter-spacing:2px;">STORIES BEYOND REALITY</p>
-      <h1 style="margin:0;color:#f0ede6;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:400;">Confirm your email</h1>
-      <p style="margin:16px 0;color:#b5b0a7;font-size:15px;line-height:1.6;">Enter this one-time code to verify your FYNLOP account and open your library:</p>
-      <div style="margin:24px 0;padding:18px;background-color:#0a0a0a;border:1px solid rgba(201,168,76,0.35);color:#c9a84c;font-family:'Courier New',monospace;font-size:28px;font-weight:700;letter-spacing:8px;text-align:center;">{####}</div>
-      <p style="margin:0;color:#6b6762;font-size:13px;line-height:1.6;">If you didn't create a FYNLOP account, you can ignore this email.</p>
-      <div style="margin:32px 0 16px;border-top:1px solid rgba(201,168,76,0.2);"></div>
-      <p style="margin:0;color:#6b6762;font-size:12px;">© 2025 FYNLOP · Stories Beyond Reality</p>
-      <p style="margin:8px 0 0;color:#6b6762;font-size:11px;">You received this email because an account was created using this email address.</p>
+      <p style="margin:0 0 8px;color:#ffd21a;font-size:10px;font-weight:700;letter-spacing:2px;">ACCOUNT VERIFICATION</p>
+      <h1 style="margin:0;color:#f5f5f7;font-family:'Bebas Neue',Impact,Arial,sans-serif;font-size:34px;font-weight:400;">Verify your account</h1>
+      <p style="margin:14px 0;color:#a9a5b5;font-size:14px;line-height:1.7;">Enter this one-time code to verify your FYNLOP account:</p>
+      <div style="margin:24px 0;padding:20px 12px;background-color:#08070d;border:1px solid rgba(255,210,26,0.5);color:#ffd21a;font-family:'Courier New',monospace;font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;">{####}</div>
+      <p style="margin:0;color:#a9a5b5;font-size:13px;line-height:1.6;">This code expires in 24 hours. If you didn't create a FYNLOP account, you can ignore this email.</p>
+      <div style="margin:30px 0 16px;border-top:1px solid rgba(168,85,247,0.28);"></div>
+      <p style="margin:0;color:#a9a5b5;font-size:11px;line-height:1.7;text-align:center;">FYNLOP · Stories Beyond Reality<br />For help or to unsubscribe from optional updates, email <a href="mailto:${sesEmail}?subject=Unsubscribe" style="color:#ffd21a;">${sesEmail}</a>.</p>
+    </div>
     </div>
   </body>
 </html>`;
@@ -88,6 +96,22 @@ async function ensureTable(tableName) {
     { TableName: tableName },
   );
   console.log(`✅ Table ${created ? "ready" : "already exists"}: ${tableName}`);
+}
+
+async function ensureSettingsTtl() {
+  const result = await dynamo.send(new DescribeTimeToLiveCommand({ TableName: "fynlop-settings" }));
+  const ttl = result.TimeToLiveDescription;
+  if (ttl?.AttributeName === "ttl" && (ttl.TimeToLiveStatus === "ENABLED" || ttl.TimeToLiveStatus === "ENABLING")) {
+    return;
+  }
+  if (ttl?.TimeToLiveStatus === "DISABLING" || (ttl?.TimeToLiveStatus === "ENABLED" && ttl.AttributeName !== "ttl")) {
+    throw new Error("The settings table already has a conflicting TTL configuration.");
+  }
+  await dynamo.send(new UpdateTimeToLiveCommand({
+    TableName: "fynlop-settings",
+    TimeToLiveSpecification: { AttributeName: "ttl", Enabled: true },
+  }));
+  console.log("✅ Rate-limit record cleanup enabled on the settings table");
 }
 
 async function ensureBucket() {
@@ -265,7 +289,7 @@ async function configureCognitoEmail(poolId) {
     VerificationMessageTemplate: {
       DefaultEmailOption: "CONFIRM_WITH_CODE",
       EmailMessage: verificationEmailTemplate,
-      EmailSubject: "Your FYNLOP verification code",
+        EmailSubject: "Verify your account - OTP inside",
     },
     SmsAuthenticationMessage: pool.SmsAuthenticationMessage,
     UserAttributeUpdateSettings: pool.UserAttributeUpdateSettings,
@@ -303,6 +327,7 @@ async function setup() {
   ]) {
     await ensureTable(tableName);
   }
+  await ensureSettingsTtl();
 
   await ensureBucket();
   const sesSenderVerified = await ensureSesSender();

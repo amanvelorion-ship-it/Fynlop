@@ -203,9 +203,9 @@ export default function ProductForm() {
               <option>Comics</option><option>Books</option>
             </select>
           </label>
+          <label>Book category / genre<input className="admin-input" name="book_category" maxLength={60} placeholder="Fantasy, Biography, Cookbook…" /></label>
           <label>Author<input className="admin-input" name="author" required maxLength={120} /></label>
           <label>Price (USD)<input className="admin-input" name="price_usd" type="number" min="0.01" step="0.01" placeholder="9.99" required /></label>
-          <label>Discounted price (optional)<input className="admin-input" name="discount_price_usd" type="number" min="0.01" step="0.01" placeholder="7.99" /></label>
           <label>Pages<input className="admin-input" name="pages" type="number" min="1" step="1" required /></label>
           <label className="admin-switch-row">
             <input type="checkbox" name="featured" />
