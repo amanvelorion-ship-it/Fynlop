@@ -264,7 +264,6 @@ export async function createProduct(
   const coverKey = String(formData.get("cover_key") ?? "");
   const pdfKey = String(formData.get("pdf_key") ?? "");
   const previewKeys = formData.getAll("preview_key").map(String);
-  const pageKeys = formData.getAll("page_key").map(String);
 
   if (
     !isValidProductId(productId) ||
@@ -279,9 +278,7 @@ export async function createProduct(
     !Number.isInteger(pages) ||
     pages < 1 ||
     !new RegExp(`^covers/${productId}/cover\\.(jpg|png|webp)$`).test(coverKey) ||
-    (pdfKey && pdfKey !== `pdfs/${productId}/edition.pdf`) ||
-    (!pdfKey && pageKeys.length === 0) || pageKeys.length > 200 ||
-    pageKeys.some((key, index) => !new RegExp(`^pages/${productId}/page-${String(index + 1).padStart(4, "0")}\\.(jpg|png|webp)$`).test(key)) ||
+    pdfKey !== `pdfs/${productId}/edition.pdf` ||
     previewKeys.length < 3 ||
     previewKeys.length > 5 ||
     previewKeys.some(
@@ -292,15 +289,14 @@ export async function createProduct(
     return { error: "Check the product details and uploads, then try again." };
   }
 
-  const uploadedKeys = [coverKey, ...(pdfKey ? [pdfKey] : []), ...previewKeys, ...pageKeys];
+  const uploadedKeys = [coverKey, pdfKey, ...previewKeys];
 
   try {
     const uploads = await Promise.all(uploadedKeys.map(getFileMetadata));
     const coverUpload = uploads[0];
-    const pdfUpload = pdfKey ? uploads[1] : null;
-    const previewOffset = pdfKey ? 2 : 1;
+    const pdfUpload = uploads[1];
+    const previewOffset = 2;
     const previewUploads = uploads.slice(previewOffset, previewOffset + previewKeys.length);
-    const pageUploads = uploads.slice(previewOffset + previewKeys.length);
     const allowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
     if (
       !coverUpload.contentLength ||
@@ -309,10 +305,10 @@ export async function createProduct(
     ) {
       throw new Error("The cover upload is missing or exceeds the 50 MB image limit.");
     }
-    if (pdfUpload && (
+    if (
       !pdfUpload.contentLength || pdfUpload.contentLength > 100 * 1024 * 1024 ||
       pdfUpload.contentType !== "application/pdf" || !(await hasPdfHeader(pdfKey))
-    )) {
+    ) {
       throw new Error("The PDF upload is missing, invalid, or exceeds the 100 MB limit.");
     }
     if (
@@ -325,8 +321,6 @@ export async function createProduct(
     ) {
       throw new Error("A preview upload is missing or exceeds the 50 MB image limit.");
     }
-    if (pageUploads.some((upload) => !upload.contentLength || upload.contentLength > 100 * 1024 * 1024 || !allowedImageTypes.includes(upload.contentType ?? ""))) throw new Error("A page image is missing, invalid, or exceeds the 100 MB limit.");
-
     const product: Product = {
       id: productId,
       title,
@@ -335,14 +329,13 @@ export async function createProduct(
       book_category: bookCategory || undefined,
       price_usd_cents: priceUsdCents,
       author,
-      pages: pageKeys.length || pages,
+      pages,
       featured,
       published: true,
       popularity: 0,
       created_at: new Date().toISOString(),
       cover_image_url: getPublicFileUrl(coverKey),
-      file_url: pdfKey || null,
-      page_images: pageKeys,
+      file_url: pdfKey,
       preview_images: previewKeys.map(getPublicFileUrl),
     };
     await putProduct(product, true);

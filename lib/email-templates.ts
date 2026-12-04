@@ -109,14 +109,14 @@ function actionButton(label: string, href: string): string {
 
 export function welcomeEmailTemplate(supportEmail: string): EmailTemplate {
   const subject = "Welcome to FYNLOP!";
-  const text = "Welcome to FYNLOP! Discover original comics and books, read in your browser, and keep every purchase in My Library. Start exploring at " + appUrl + "/shop";
+  const text = "Welcome to FYNLOP! Discover original comics and books, download your editions, and keep every purchase in My Library. Start exploring at " + appUrl + "/shop";
   const content = `
     <h1 class="email-heading" style="margin:0;color:${palette.text};font-family:'Bebas Neue',Impact,Arial,sans-serif;font-size:38px;font-weight:400;line-height:1.1;">Welcome to FYNLOP!</h1>
     <p style="margin:14px 0 0;color:${palette.muted};font-family:Inter,Arial,sans-serif;font-size:14px;line-height:1.7;">Your next favorite world is waiting. Explore independent stories, meet new creators, and keep the books you love close at hand.</p>
     <div style="margin:24px 0;padding:18px;border:1px solid ${palette.border};background:${palette.background};">
       <p style="margin:0 0 12px;color:${palette.gold};font-family:Inter,Arial,sans-serif;font-size:11px;font-weight:800;letter-spacing:1px;">YOUR NEXT CHAPTER</p>
       <p style="margin:8px 0;color:${palette.text};font-family:Inter,Arial,sans-serif;font-size:13px;line-height:1.6;">01 &nbsp; Browse original comics and books.</p>
-      <p style="margin:8px 0;color:${palette.text};font-family:Inter,Arial,sans-serif;font-size:13px;line-height:1.6;">02 &nbsp; Read online or download your editions.</p>
+      <p style="margin:8px 0;color:${palette.text};font-family:Inter,Arial,sans-serif;font-size:13px;line-height:1.6;">02 &nbsp; Download your PDF editions.</p>
       <p style="margin:8px 0 0;color:${palette.text};font-family:Inter,Arial,sans-serif;font-size:13px;line-height:1.6;">03 &nbsp; Find every purchase in My Library.</p>
     </div>
     ${actionButton("EXPLORE THE SHOP", `${appUrl}/shop`)}
@@ -134,7 +134,7 @@ export function purchaseSuccessEmailTemplate(
   const content = `
     <p style="margin:0 0 8px;color:${palette.gold};font-family:Inter,Arial,sans-serif;font-size:10px;font-weight:800;letter-spacing:1.5px;">PURCHASE CONFIRMED</p>
     <h1 class="email-heading" style="margin:0;color:${palette.text};font-family:'Bebas Neue',Impact,Arial,sans-serif;font-size:36px;font-weight:400;line-height:1.1;">Your stories are ready.</h1>
-    <p style="margin:12px 0 0;color:${palette.muted};font-family:Inter,Arial,sans-serif;font-size:14px;line-height:1.7;">Thanks for your purchase. Your books are now available in My Library to read online or download.</p>
+    <p style="margin:12px 0 0;color:${palette.muted};font-family:Inter,Arial,sans-serif;font-size:14px;line-height:1.7;">Thanks for your purchase. Your PDF editions are now available to download from My Library.</p>
     ${purchaseDetails(items)}
     ${actionButton("OPEN MY LIBRARY", `${appUrl}/my-library`)}
     <p style="margin:0;color:${palette.muted};font-family:Inter,Arial,sans-serif;font-size:12px;line-height:1.6;text-align:center;">Keep your downloaded copies somewhere safe so you can enjoy them anytime.</p>`;

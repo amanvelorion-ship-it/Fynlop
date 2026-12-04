@@ -9,9 +9,8 @@ type SignedUpload = { key: string; url: string; contentType: string };
 type SignedUploadSet = {
   productId: string;
   cover: SignedUpload;
-  pdf: SignedUpload | null;
+  pdf: SignedUpload;
   previews: SignedUpload[];
-  pages: SignedUpload[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -32,10 +31,9 @@ function isSignedUploadSet(value: unknown): value is SignedUploadSet {
     isRecord(value) &&
     typeof value.productId === "string" &&
     isSignedUpload(value.cover) &&
-    (value.pdf === null || isSignedUpload(value.pdf)) &&
+    isSignedUpload(value.pdf) &&
     Array.isArray(value.previews) &&
-    value.previews.every(isSignedUpload) &&
-    Array.isArray(value.pages) && value.pages.every(isSignedUpload)
+    value.previews.every(isSignedUpload)
   );
 }
 
@@ -69,13 +67,9 @@ async function uploadFile(file: File, upload: SignedUpload): Promise<void> {
 export default function ProductForm() {
   const [state, setState] = useState<AdminLoginState & { success?: string; productId?: string }>({});
   const [pending, startTransition] = useTransition();
-  const [pageFiles, setPageFiles] = useState<File[]>([]);
-  const [draggedPage, setDraggedPage] = useState<number | null>(null);
   const [previewFiles, setPreviewFiles] = useState<File[]>([]);
   const [draggedPreview, setDraggedPreview] = useState<number | null>(null);
-  const pagePreviews = useMemo(() => pageFiles.map((file) => ({ file, url: URL.createObjectURL(file) })), [pageFiles]);
   const storefrontPreviews = useMemo(() => previewFiles.map((file) => ({ file, url: URL.createObjectURL(file) })), [previewFiles]);
-  useEffect(() => () => pagePreviews.forEach((page) => URL.revokeObjectURL(page.url)), [pagePreviews]);
   useEffect(() => () => storefrontPreviews.forEach((preview) => URL.revokeObjectURL(preview.url)), [storefrontPreviews]);
 
   function movePreview(from: number, to: number) {
@@ -96,13 +90,12 @@ export default function ProductForm() {
     const cover = formData.get("cover");
     const pdf = formData.get("pdf");
     const previews = previewFiles;
-    const orderedPages = pageFiles;
     formData.delete("cover");
     formData.delete("pdf");
     formData.delete("previews");
 
-    if (!(cover instanceof File) || (!(pdf instanceof File) && !orderedPages.length)) {
-      setState({ error: "Add a cover and either a PDF edition or at least one ordered page image." });
+    if (!(cover instanceof File) || !(pdf instanceof File)) {
+      setState({ error: "Add a cover and a PDF edition." });
       return;
     }
     if (previews.length < 3 || previews.length > 5) {
@@ -120,9 +113,8 @@ export default function ProductForm() {
           body: JSON.stringify({
             title,
             cover: { size: cover.size, type: cover.type },
-            pdf: pdf instanceof File ? { size: pdf.size, type: pdf.type } : undefined,
+            pdf: { size: pdf.size, type: pdf.type },
             previews: previews.map((file) => ({ size: file.size, type: file.type })),
-            pages: orderedPages.map((file) => ({ size: file.size, type: file.type })),
           }),
         });
         if (!prepareResponse.ok) {
@@ -136,15 +128,10 @@ export default function ProductForm() {
 
         const uploadResults = await Promise.allSettled([
           uploadFile(cover, payload.cover),
-          ...(pdf instanceof File && payload.pdf ? [uploadFile(pdf, payload.pdf)] : []),
+          uploadFile(pdf, payload.pdf),
           ...previews.map((file, index) => {
             const upload = payload.previews[index];
             if (!upload) throw new Error("The upload service did not prepare a preview upload.");
-            return uploadFile(file, upload);
-          }),
-          ...orderedPages.map((file, index) => {
-            const upload = payload.pages[index];
-            if (!upload) throw new Error("The upload service did not prepare this book page.");
             return uploadFile(file, upload);
           }),
         ]);
@@ -154,17 +141,15 @@ export default function ProductForm() {
         if (failedUpload) throw failedUpload.reason;
 
         formData.set("product_id", payload.productId);
-        formData.set("pages", String(orderedPages.length || formData.get("pages") || 1));
+        formData.set("pages", String(formData.get("pages") || 1));
         formData.set("cover_key", payload.cover.key);
-        formData.set("pdf_key", payload.pdf?.key ?? "");
+        formData.set("pdf_key", payload.pdf.key);
         payload.previews.forEach((upload) => formData.append("preview_key", upload.key));
-        payload.pages.forEach((upload) => formData.append("page_key", upload.key));
 
         const result = await createProduct({}, formData);
         if (result.error) throw new Error(result.error);
         setState(result);
         setPreviewFiles([]);
-        setPageFiles([]);
         form.reset();
       } catch (error) {
         const message = error instanceof Error ? error.message : "Product upload failed.";
@@ -220,18 +205,9 @@ export default function ProductForm() {
           <label className="admin-upload">Cover image (JPG, PNG, WebP · 1600 × 2400 px recommended · max 50 MB)
             <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required />
           </label>
-          <label className="admin-upload">PDF edition (optional · max 100 MB)
-            <input name="pdf" type="file" accept="application/pdf,.pdf" />
+          <label className="admin-upload">PDF edition (required · max 100 MB)
+            <input name="pdf" type="file" accept="application/pdf,.pdf" required />
           </label>
-          <label className="admin-upload wide">Or upload ordered page images (JPG, PNG, WebP · max 100 MB each · up to 200)
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setPageFiles((current) => [...current, ...Array.from(event.target.files ?? [])].slice(0, 200))} />
-          </label>
-          {pagePreviews.length > 0 && <div className="book-page-sorter wide" aria-label="Uploaded page order">
-            {pagePreviews.map((page, index) => <div key={`${page.file.name}-${index}`} draggable onDragStart={() => setDraggedPage(index)} onDragOver={(event) => event.preventDefault()} onDrop={() => { if (draggedPage === null || draggedPage === index) return; setPageFiles((items) => { const next = [...items]; const [item] = next.splice(draggedPage, 1); next.splice(index, 0, item); return next; }); setDraggedPage(null); }}>
-              <img src={page.url} alt={`Page ${index + 1} preview`} /><strong>{String(index + 1).padStart(2, "0")}</strong><span>{page.file.name}</span>
-              <button type="button" aria-label={`Remove page ${index + 1}`} onClick={() => setPageFiles((items) => items.filter((_, pageIndex) => pageIndex !== index))}>Remove</button>
-            </div>)}
-          </div>}
           <label className="admin-upload wide">Preview pages (choose 3–5 · JPG, PNG, WebP · max 50 MB each)
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => {
               const incoming = Array.from(event.currentTarget.files ?? []);
@@ -272,7 +248,7 @@ export default function ProductForm() {
             </div>
           </>}
         </div>
-        <p className="admin-muted">Set the one-time catalog price in USD. Customers can download the PDF when supplied or read ordered page images online. Ask customers to save their own downloaded copies.</p>
+        <p className="admin-muted">Set the one-time catalog price in USD. Customers download the PDF edition from My Library after purchase.</p>
       </div>
       {state.error && <p className="admin-error" role="alert">{state.error}</p>}
       {state.success && (

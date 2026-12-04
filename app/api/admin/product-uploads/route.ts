@@ -60,17 +60,13 @@ export async function POST(request: Request) {
   const cover = payload.cover;
   const pdf = payload.pdf;
   const previews = payload.previews;
-  const pages = payload.pages;
   if (
     !title ||
     title.length > 100 ||
     !isUploadFile(cover) ||
-    (pdf !== undefined && !isUploadFile(pdf)) ||
+    !isUploadFile(pdf) ||
     !Array.isArray(previews) ||
-    (Array.isArray(previews) && (previews.length < 3 || previews.length > 5 || !previews.every(isUploadFile))) ||
-    (pages !== undefined && !Array.isArray(pages)) ||
-    (Array.isArray(pages) && (pages.length > 200 || !pages.every(isUploadFile))) ||
-    (!isUploadFile(pdf) && (!Array.isArray(pages) || pages.length === 0))
+    (Array.isArray(previews) && (previews.length < 3 || previews.length > 5 || !previews.every(isUploadFile)))
   ) {
     return Response.json({ error: "Check the title and selected uploads, then try again." }, { status: 400 });
   }
@@ -78,22 +74,19 @@ export async function POST(request: Request) {
   const previewFiles = Array.isArray(previews) ? previews : [];
   const coverExtension = imageExtension(cover.type);
   const previewExtensions = previewFiles.map((file) => imageExtension(file.type));
-  const pageFiles = Array.isArray(pages) ? pages as UploadFile[] : [];
-  const pageExtensions = pageFiles.map((file) => imageExtension(file.type));
   if (
     cover.size < 1 ||
     cover.size > 50 * 1024 * 1024 ||
     !coverExtension ||
-    (isUploadFile(pdf) && (pdf.size < 1 || pdf.size > 100 * 1024 * 1024 || pdf.type !== "application/pdf")) ||
+    (pdf.size < 1 || pdf.size > 100 * 1024 * 1024 || pdf.type !== "application/pdf") ||
     previewFiles.some((file, index) =>
       file.size < 1 ||
       file.size > 50 * 1024 * 1024 ||
       !previewExtensions[index],
-    ) ||
-    pageFiles.some((file, index) => file.size < 1 || file.size > 100 * 1024 * 1024 || !pageExtensions[index])
+    )
   ) {
     return Response.json({
-    error: "Choose 3–5 preview images. Covers and previews must be 50 MB or smaller; book pages and PDFs must be 100 MB or smaller.",
+    error: "Choose a PDF edition and 3–5 preview images. The PDF must be 100 MB or smaller; covers and previews must be 50 MB or smaller.",
     }, { status: 400 });
   }
 
@@ -105,32 +98,29 @@ export async function POST(request: Request) {
 
   try {
     const coverKey = `covers/${productId}/cover.${coverExtension}`;
-    const pdfKey = isUploadFile(pdf) ? `pdfs/${productId}/edition.pdf` : null;
+    const pdfKey = `pdfs/${productId}/edition.pdf`;
     const previewKeys = previewExtensions.map(
       (extension, index) => `previews/${productId}/preview-${index + 1}.${extension}`,
     );
-    const pageKeys = pageExtensions.map((extension, index) => `pages/${productId}/page-${String(index + 1).padStart(4, "0")}.${extension}`);
-    const [coverUrl, pdfUrl, previewUrls, pageUrls] = await Promise.all([
+    const [coverUrl, pdfUrl, previewUrls] = await Promise.all([
       createUploadUrl(coverKey, cover.type),
-      pdfKey ? createUploadUrl(pdfKey, "application/pdf") : Promise.resolve(null),
+      createUploadUrl(pdfKey, "application/pdf"),
       Promise.all(
         previewKeys.map((key, index) =>
           createUploadUrl(key, previewFiles[index].type),
         ),
       ),
-      Promise.all(pageKeys.map((key, index) => createUploadUrl(key, pageFiles[index].type))),
     ]);
 
     return Response.json({
       productId,
       cover: { key: coverKey, url: coverUrl, contentType: cover.type },
-      pdf: pdfKey && pdfUrl ? { key: pdfKey, url: pdfUrl, contentType: "application/pdf" } : null,
+      pdf: { key: pdfKey, url: pdfUrl, contentType: "application/pdf" },
       previews: previewKeys.map((key, index) => ({
         key,
         url: previewUrls[index],
         contentType: previewFiles[index].type,
       })),
-      pages: pageKeys.map((key, index) => ({ key, url: pageUrls[index], contentType: pageFiles[index].type })),
     });
   } catch (error) {
     console.error("Could not prepare product uploads:", error);

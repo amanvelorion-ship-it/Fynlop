@@ -10,8 +10,6 @@ function withoutPrivateFile(product: Product): Product {
     publicProduct.category = "Comics";
   }
   publicProduct.has_pdf = Boolean(product.file_url);
-  publicProduct.has_pages = Boolean(product.page_images?.length);
-  publicProduct.readable = Boolean(product.file_url || product.page_images?.length);
   publicProduct.pages = getProductPageCount(product);
   publicProduct.page_count = publicProduct.pages;
   delete publicProduct.file_url;

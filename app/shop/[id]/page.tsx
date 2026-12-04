@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, BookOpen, ShoppingBag } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, BookOpen, ShoppingBag } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { connection } from "next/server";
 import AddToCartButton from "../../../components/AddToCartButton";
@@ -66,18 +66,18 @@ async function ProductDetails({ id }: { id: string }) {
           <div className="detail-actions">
             {alreadyOwned ? (
               <Link className="button button-gold" href="/my-library">
-                <BookOpen size={16} aria-hidden="true" /> Read in My Library
+                <ArrowDownToLine size={16} aria-hidden="true" /> Download PDF from My Library
               </Link>
             ) : (
               <>
-                <BookPurchaseButton productId={product.id} disabled={product.price_usd_cents == null} />
-                <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null} />
+                <BookPurchaseButton productId={product.id} disabled={product.price_usd_cents == null || !product.has_pdf} />
+                <AddToCartButton productId={product.id} disabled={product.price_usd_cents == null || !product.has_pdf} />
               </>
             )}
           </div>
           {alreadyOwned
             ? <p className="checkout-help">You already own this book. Find it in your library.</p>
-            : <p className="checkout-help">{product.price_usd_cents == null ? "This legacy listing needs an administrator to set its USD catalog price before it can be purchased." : "Your library access appears after payment is verified. Download and save your own copy after purchase."}</p>}
+            : <p className="checkout-help">{!product.has_pdf ? "This listing has no PDF edition and is unavailable for purchase." : product.price_usd_cents == null ? "This legacy listing needs an administrator to set its USD catalog price before it can be purchased." : "Your PDF download appears in My Library after payment is verified. Save your own copy after purchase."}</p>}
         </div>
       </section>
       {product.preview_images?.length ? (
@@ -87,13 +87,9 @@ async function ProductDetails({ id }: { id: string }) {
           <div className="preview-grid" role="region" aria-label="Preview pages">
             {product.preview_images.map((image, index) => (
               <div className="product-preview-image" key={image}>
-                <Image
+                <img
                   src={image}
                   alt={`${product.title} preview ${index + 1}`}
-                  fill
-                  sizes="300px"
-                  style={{ objectFit: "contain" }}
-                  unoptimized
                 />
               </div>
             ))}

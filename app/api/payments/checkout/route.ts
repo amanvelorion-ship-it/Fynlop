@@ -141,7 +141,7 @@ export async function POST(request: Request) {
       !product ||
       product.archived ||
       product.published === false ||
-      (!product.file_url && !product.page_images?.length) ||
+      !product.file_url ||
       !Number.isSafeInteger(product.price_usd_cents) ||
       (product.price_usd_cents ?? 0) <= 0 ||
       (product.discount_price_usd_cents != null &&

@@ -114,7 +114,7 @@ export default function ProductsTable({ products }: { products: Product[] }) {
                       className="admin-button admin-button-danger"
                       disabled={pending}
                       onClick={() => {
-                        if (window.confirm(`Permanently delete “${product.title}” and its stored files? Customer order history will remain, but existing purchasers will lose online reader and download access. Continue?`)) {
+                        if (window.confirm(`Permanently delete “${product.title}” and its stored files? Customer order history will remain, but existing purchasers will lose PDF download access. Continue?`)) {
                           runAction(() => deleteProduct(product.id));
                         }
                       }}
